@@ -8,10 +8,10 @@
 <link rel="icon" href="images/symbole-blanc.png">
 <style>
 /* Compatible avec les anciens navigateurs de TV : pas de grid, clamp(), gap ni variables CSS. */
-@font-face { font-family: Jakarta; font-weight: 800; src: url(polices/PlusJakartaSans-ExtraBold.ttf); }
-@font-face { font-family: Jakarta; font-weight: 600; src: url(polices/PlusJakartaSans-SemiBold.ttf); }
-@font-face { font-family: Jakarta; font-weight: 300; font-style: italic; src: url(polices/PlusJakartaSans-LightItalic.ttf); }
-@font-face { font-family: Jakarta; font-weight: 800; font-style: italic; src: url(polices/PlusJakartaSans-ExtraBoldItalic.ttf); }
+@font-face { font-family: Jakarta; font-weight: 800; src: url(polices/PlusJakartaSans-ExtraBold.ttf), url(polices/TV-ExtraBold.ttf); }
+@font-face { font-family: Jakarta; font-weight: 600; src: url(polices/PlusJakartaSans-SemiBold.ttf), url(polices/TV-SemiBold.ttf); }
+@font-face { font-family: Jakarta; font-weight: 300; font-style: italic; src: url(polices/PlusJakartaSans-LightItalic.ttf), url(polices/TV-LightItalic.ttf); }
+@font-face { font-family: Jakarta; font-weight: 800; font-style: italic; src: url(polices/PlusJakartaSans-ExtraBoldItalic.ttf), url(polices/TV-ExtraBoldItalic.ttf); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -22,7 +22,7 @@ html { font-size: 1vw; height: 100%; }
 body {
   position: relative; height: 100%; overflow: hidden; cursor: none;
   background: #000; color: #fff;
-  font-family: Jakarta, Arial, sans-serif; font-weight: 600;
+  font-family: Jakarta, JakartaTV, Arial, sans-serif; font-weight: 600;
 }
 
 /* Partie gauche : l'heure */
@@ -268,6 +268,33 @@ body {
     x.send();
   }
 
+  // Retire le profil de couleurs d'un JPEG : certaines TV l'appliquent mal et abîment les zones sombres.
+  function sansProfil(tampon) {
+    var o = new Uint8Array(tampon), garde = [o.subarray(0, 2)], p = 2, fin;
+    if (o[0] !== 0xFF || o[1] !== 0xD8) return new Blob([tampon]);
+    while (p + 4 <= o.length && o[p] === 0xFF && o[p + 1] !== 0xDA) {
+      fin = p + 2 + o[p + 2] * 256 + o[p + 3];
+      if (o[p + 1] !== 0xE2) garde.push(o.subarray(p, fin));
+      p = fin;
+    }
+    garde.push(o.subarray(p));
+    return new Blob(garde, { type: 'image/jpeg' });
+  }
+
+  // La TV refuse la police : on la lit comme un simple fichier, en version allégée.
+  if (document.fonts && window.FontFace) [
+    ['800', 'normal', 'ExtraBold'], ['600', 'normal', 'SemiBold'],
+    ['300', 'italic', 'LightItalic'], ['800', 'italic', 'ExtraBoldItalic']
+  ].forEach(function (f) {
+    document.fonts.load(f[1] + ' ' + f[0] + ' 20px Jakarta').then(null, function () {
+      lire('polices/TV-' + f[2] + '.ttf', 'arraybuffer', function (t) {
+        if (!t) return;
+        var police = new FontFace('JakartaTV', t, { weight: f[0], style: f[1] });
+        police.load().then(function () { document.fonts.add(police); }, function () {});
+      });
+    });
+  });
+
   // Demande d'abord si le programme a changé (quelques octets), et ne le relit que dans ce cas.
   var signature = null;
   function relire() {
@@ -328,9 +355,10 @@ body {
     });
     if (!suivant || telechargement) return;
     telechargement = true;
-    lire(base + suivant.fichier, 'blob', function (b) {
+    var jpeg = /\.jpe?g$/i.test(suivant.fichier);
+    lire(base + suivant.fichier, jpeg ? 'arraybuffer' : 'blob', function (b) {
       telechargement = false;
-      if (b) fichiers[suivant.fichier] = URL.createObjectURL(b);
+      if (b) fichiers[suivant.fichier] = URL.createObjectURL(jpeg ? sansProfil(b) : b);
       else rates[suivant.fichier] = 1;
       telecharger();
     });
