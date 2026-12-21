@@ -78,7 +78,10 @@ aside section { border-top: 1px solid var(--trait); margin-top: 22px; padding-to
 #adresse { display: block; overflow-wrap: anywhere; margin: 6px 0 12px; }
 .compteur { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .compteur button { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #000; background: #fff; font-size: 22px; line-height: 1; }
-.compteur output { min-width: 125px; text-align: center; font-size: 19px; font-weight: 800; }
+.compteur { flex-wrap: wrap; }
+.compteur input { width: 96px; min-height: 48px; text-align: center; font-size: 19px; font-weight: 800; border: 2px solid #8a938e; border-radius: 10px; background: #fff; appearance: textfield; -moz-appearance: textfield; }
+.compteur input::-webkit-inner-spin-button { display: none; }
+.compteur span { order: 1; }
 .jauge { height: 10px; border-radius: 9px; background: #e9eceb; overflow: hidden; margin: 8px 0; }
 .jauge i { display: block; height: 100%; background: var(--vert); }
 
@@ -218,7 +221,7 @@ dialog input[type=text] { width: 100%; }
           <button class="btn" id="phrase-partout">Mettre les mêmes dans tous les clubs</button>
         </div>
         <h3 class="sous-titre">Temps d’affichage de chaque phrase</h3>
-        <div class="compteur" id="c-phrase"><button aria-label="Moins">−</button><output></output><button aria-label="Plus">+</button></div>
+        <div class="compteur" id="c-phrase"><button aria-label="Moins">−</button><input type="number" inputmode="numeric" min="5" max="3600" aria-label="Temps d’affichage de chaque phrase, en secondes"><span></span><button aria-label="Plus">+</button></div>
       </div>
     </div>
     <aside>
@@ -226,7 +229,7 @@ dialog input[type=text] { width: 100%; }
       <iframe id="apercu" title="Aperçu de l’écran TV"></iframe>
       <section>
         <h3>Temps d’horloge entre deux contenus</h3>
-        <div class="compteur" id="c-horloge"><button aria-label="Moins">−</button><output></output><button aria-label="Plus">+</button></div>
+        <div class="compteur" id="c-horloge"><button aria-label="Moins">−</button><input type="number" inputmode="numeric" min="5" max="3600" aria-label="Temps d’horloge, en secondes"><span></span><button aria-label="Plus">+</button></div>
       </section>
       <section>
         <h3>Adresse à mettre sur la TV</h3>
@@ -254,7 +257,7 @@ dialog input[type=text] { width: 100%; }
     </fieldset>
     <fieldset>
       <legend>Combien de temps à l’écran ?</legend>
-      <div class="compteur" id="c-duree"><button type="button" aria-label="Moins">−</button><output></output><button type="button" aria-label="Plus">+</button></div>
+      <div class="compteur" id="c-duree"><button type="button" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="5" max="3600" aria-label="Temps à l’écran, en secondes"><span></span><button type="button" aria-label="Plus">+</button></div>
       <p id="r-video"></p>
     </fieldset>
     <fieldset>

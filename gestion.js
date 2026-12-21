@@ -163,8 +163,8 @@ function dessiner() {
   }
   $('bloc-liste').replaceChildren(...(l.length ? l.map(carte) : [txt('p', 'Aucun contenu pour ce club : la TV affiche seulement l’horloge.', 'vide')]));
   dessinerPlanning(l);
-  $('c-horloge').querySelector('output').textContent = secondes(ecrans[club].horloge);
-  $('c-phrase').querySelector('output').textContent = secondes(ecrans[club].dureePhrase);
+  montrerDuree('c-horloge', ecrans[club].horloge);
+  montrerDuree('c-phrase', ecrans[club].dureePhrase);
 }
 
 function carte(c, i, l) {
@@ -335,7 +335,7 @@ function suivreReglage() {
   c.periodes = dates ? lignes.filter(p => p.debut || p.fin).sort((a, b) => a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0) : [];
   c.jours = precis ? coches($('r-jours')).map(Number) : []; if (c.jours.length === 7) c.jours = [];
   c.h1 = precis ? $('r-h1').value : ''; c.h2 = precis ? $('r-h2').value : '';
-  $('c-duree').querySelector('output').textContent = secondes(c.duree);
+  montrerDuree('c-duree', c.duree);
   const erreur = !c.nom ? 'Donne un nom à ce contenu.' : !c.clubs.length ? 'Choisis au moins un club.'
     : dates && c.periodes.length < lignes.length ? 'Choisis les dates, ou retire la ligne vide.'
     : c.periodes.some(p => p.debut && p.fin && p.fin < p.debut) ? 'Une date de fin est avant sa date de début.'
@@ -357,14 +357,24 @@ $('r-supprimer').onclick = e => {
   if (e.target.textContent === 'Supprimer') { e.target.textContent = e.target.dataset.question; return; }
   contenus = contenus.filter(c => c.uid !== courant.uid); change(); $('reglage').close();
 };
-function compteur(id, min, max, lire, ecrire) {
-  const [moins, plus] = $(id).querySelectorAll('button');
-  const pas = n => ecrire(Math.min(max, Math.max(min, lire() + n)));
-  moins.onclick = () => pas(-5); plus.onclick = () => pas(5);
+/* Durées en secondes : à écrire dans la case, ou avec − et +. */
+const DUREE_MIN = 5, DUREE_MAX = 3600;
+function montrerDuree(id, v, force) {
+  const i = $(id).querySelector('input');
+  if (force || document.activeElement !== i) i.value = v; // ne pas gêner la frappe
+  $(id).querySelector('span').textContent = 'secondes' + (v >= 60 ? ' (' + secondes(v) + ')' : '');
 }
-compteur('c-duree', 5, 120, () => courant.duree, v => { courant.duree = v; suivreReglage(); });
-compteur('c-horloge', 5, 300, () => ecrans[club].horloge, v => { ecrans[club].horloge = v; change(); });
-compteur('c-phrase', 5, 300, () => ecrans[club].dureePhrase, v => { ecrans[club].dureePhrase = v; change(); });
+function compteur(id, lire, ecrire) {
+  const [moins, plus] = $(id).querySelectorAll('button'), i = $(id).querySelector('input');
+  const regler = v => { ecrire(Math.min(DUREE_MAX, Math.max(DUREE_MIN, Math.round(v)))); montrerDuree(id, lire(), true); };
+  moins.onclick = () => regler(lire() - 5); plus.onclick = () => regler(lire() + 5);
+  i.oninput = () => { const v = Math.round(i.valueAsNumber); if (v >= DUREE_MIN && v <= DUREE_MAX) ecrire(v); };
+  i.onchange = () => regler(i.value === '' ? lire() : i.valueAsNumber);
+  i.onfocus = () => i.select();
+}
+compteur('c-duree', () => courant.duree, v => { courant.duree = v; suivreReglage(); });
+compteur('c-horloge', () => ecrans[club].horloge, v => { ecrans[club].horloge = v; change(); });
+compteur('c-phrase', () => ecrans[club].dureePhrase, v => { ecrans[club].dureePhrase = v; change(); });
 
 /* ---------- Boutons ---------- */
 $('depot').onclick = () => $('fichier').click();
