@@ -6,13 +6,14 @@ const CLUBS = CONFIG.clubs, MAX_VIDEO = 35 * 1048576, ESPACE = 1073741824;
 const VIDEOS = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 
 /* Le brouillon : tout ce qui est modifié ici reste dans la page jusqu'à « Envoyer sur les TV ». */
-let contenus = [];             // { uid, clubs: [...], + ce qui est écrit dans ecran.json }
+let contenus = [];             // la playlist : { uid, clubs: [...], rangs: { club: place }, + ce qui est écrit dans ecran.json }
+let biblio = new Map();        // tous les fichiers : chemin -> { clubs qui l'ont, origine (club où il est en ligne), nom, vignette... }
 let ecrans = {};               // cle du club -> { horloge, dureePhrase, phrases }
 let enLigne = {}, brut = {};   // cle du club -> version envoyée (comparable / texte exact)
 const locaux = new Map();      // fichier -> { blob, url } ajouté depuis cette page
 
 let club = CLUBS[0].cle, vue = 'liste', semaine = 0, envoiEnCours = false;
-let courant = null, blobCourant = null, attente = [], refus = [];
+let courant = null, glisse = null, preparation = Promise.resolve();
 
 /* ---------- Textes ---------- */
 const enDate = iso => new Date(iso + 'T12:00:00Z');
@@ -37,7 +38,7 @@ function quand(c) {
   else if (c.h2) t += ', jusqu’à ' + heure(c.h2);
   return t;
 }
-const ETATS = { ecran: 'Diffusé en ce moment', avenir: 'Programmé', termine: 'Terminé', horaire: 'Pas à cette heure-ci', pause: 'En pause' };
+const ETATS = { avenir: 'Programmé', termine: 'Terminé', horaire: 'Pas à cette heure-ci', pause: 'En pause' };
 
 let tMessage;
 function dire(m, duree = 7000) {
@@ -46,37 +47,52 @@ function dire(m, duree = 7000) {
 }
 
 /* ---------- Lecture et brouillon ---------- */
-const duClub = (cle = club) => contenus.filter(c => c.clubs.includes(cle)).sort((a, b) => a.rang - b.rang);
-const donneesClub = cle => ({ ...ecrans[cle], contenus: duClub(cle).map(({ uid, clubs, ...c }) => c) });
+const duClub = (cle = club) => contenus.filter(c => c.clubs.includes(cle)).sort((a, b) => a.rangs[cle] - b.rangs[cle]);
+const CHAMPS = ['fichier', 'nom', 'type', 'duree', 'largeur', 'hauteur', 'vignette'];
+const infosFichier = c => Object.fromEntries(CHAMPS.map(k => [k, c[k]]));
+// contenus : la playlist lue par les TV. reserve : les fichiers gardés, mais hors de la playlist.
+function donneesClub(cle) {
+  const l = duClub(cle), pris = new Set(l.map(c => c.fichier));
+  return { ...ecrans[cle], contenus: l.map(({ uid, clubs, rangs, ...c }, i) => ({ ...c, rang: i })),
+    reserve: [...biblio.values()].filter(f => f.clubs.includes(cle) && !pris.has(f.fichier)).map(infosFichier) };
+}
 const comparable = cle => JSON.stringify(donneesClub(cle));
+function ranger(c, cles, enLigneLa) {
+  const f = biblio.get(c.fichier) || { ...infosFichier(c), clubs: [], origine: enLigneLa || null };
+  f.clubs = [...new Set([...f.clubs, ...cles])];
+  biblio.set(c.fichier, f);
+}
 const modifies = () => CLUBS.filter(c => comparable(c.cle) !== enLigne[c.cle]);
 const cheminEcran = c => c.dossier + 'ecran.json';
 
 async function charger() {
   const textes = await Promise.all(CLUBS.map(c => GitHub.texte(c.depot, cheminEcran(c))));
-  contenus = [];
+  contenus = []; biblio = new Map();
   CLUBS.forEach((c, i) => {
     const d = textes[i] ? JSON.parse(textes[i]) : { horloge: 20, dureePhrase: 20, phrases: Regles.PHRASES.map(p => ({ ...p })), contenus: [] };
     brut[c.cle] = textes[i];
     ecrans[c.cle] = { horloge: d.horloge, dureePhrase: d.dureePhrase, phrases: d.phrases };
     // Un même contenu réglé pareil dans plusieurs clubs n'apparaît qu'une fois, avec plusieurs clubs cochés.
-    for (const x of d.contenus) {
-      const meme = contenus.find(({ uid, clubs, ...reste }) => JSON.stringify(reste) === JSON.stringify(x));
-      if (meme) meme.clubs.push(c.cle);
-      else contenus.push({ ...x, uid: x.id + '/' + c.cle, clubs: [c.cle] });
-    }
+    d.contenus.forEach(({ rang, ...x }, place) => {
+      const meme = contenus.find(({ uid, clubs, rangs, ...reste }) => !clubs.includes(c.cle) && JSON.stringify(reste) === JSON.stringify(x));
+      if (meme) { meme.clubs.push(c.cle); meme.rangs[c.cle] = place; }
+      else contenus.push({ ...x, uid: x.id + '/' + c.cle, clubs: [c.cle], rangs: { [c.cle]: place } });
+      ranger(x, [c.cle], c.cle);
+    });
+    (d.reserve || []).forEach(x => ranger(x, [c.cle], c.cle));
   });
   CLUBS.forEach(c => enLigne[c.cle] = comparable(c.cle));
   dessiner(); dessinerPhrases(); changerTv(); espace();
 }
 
 function modifier(c, plus) { contenus = contenus.map(x => x.uid === c.uid ? { ...x, ...plus } : x); change(); }
-function change() { dessiner(); $('apercu').contentWindow.postMessage({ change: 1 }, location.origin); }
+function change(listes = true) { dessiner(listes); $('apercu').contentWindow.postMessage({ change: 1 }, location.origin); }
+const voir = uid => $('apercu').contentWindow.postMessage({ voir: uid }, location.origin);
 
 // Utilisées par l'aperçu (index.html dans le cadre)
 window.ecranBrouillon = cle => ({ ...ecrans[cle], contenus: duClub(cle).map(c => ({ ...c, id: c.uid })) });
 window.adresseFichier = c => {
-  const l = locaux.get(c.fichier), x = CLUBS.find(k => c.clubs.includes(k.cle));
+  const l = locaux.get(c.fichier), x = CLUBS.find(k => k.cle === biblio.get(c.fichier).origine);
   return l ? l.url : x.site + x.dossier + c.fichier;
 };
 
@@ -96,9 +112,9 @@ async function envoyer() {
       await GitHub.envoyer(depot, 'Écrans : ' + clubs.map(c => c.nom).join(', '), async existants => {
         const f = {};
         for (const c of clubs) {
-          const d = donneesClub(c.cle), utiles = new Set(d.contenus.map(x => c.dossier + x.fichier));
+          const d = donneesClub(c.cle), gardes = [...d.contenus, ...d.reserve], utiles = new Set(gardes.map(x => c.dossier + x.fichier));
           f[cheminEcran(c)] = nouveauBrut[c.cle] = JSON.stringify(d, null, 1) + '\n';
-          for (const x of d.contenus) {
+          for (const x of gardes) {
             if (existants.includes(c.dossier + x.fichier)) continue;
             // Fichier ajouté ici, ou déjà en ligne dans un autre club.
             if (!venus.has(x.fichier)) venus.set(x.fichier, locaux.has(x.fichier) ? locaux.get(x.fichier).blob : await chercherAilleurs(x.fichier));
@@ -143,7 +159,7 @@ async function espace() {
 }
 
 /* ---------- Affichage ---------- */
-function dessiner() {
+function dessiner(listes = true) {
   const mod = modifies();
   $('clubs').replaceChildren(...CLUBS.map(c => {
     const b = txt('button', c.nom, 'club');
@@ -152,8 +168,9 @@ function dessiner() {
     b.onclick = () => { club = c.cle; changerTv(); dessiner(); dessinerPhrases(); };
     return b;
   }));
-  $('envoi').hidden = !mod.length;
-  $('envoi-texte').textContent = envoiEnCours ? 'Envoi en cours, garde cette page ouverte…' : 'Pas encore sur les TV : ' + liste(mod.map(c => c.nom));
+  $('envoi').classList.toggle('calme', !mod.length && !envoiEnCours);
+  $('envoi-texte').textContent = envoiEnCours ? 'Envoi en cours, garde cette page ouverte…' 
+    : mod.length ? 'Pas encore sur les TV : ' + liste(mod.map(c => c.nom)) : 'Tout est envoyé.';
   $('envoyer').disabled = $('annuler-tout').disabled = envoiEnCours;
   const l = duClub();
   $('titre').textContent = 'Écran : ' + nomClub(club);
@@ -161,34 +178,113 @@ function dessiner() {
     $('v-' + v).setAttribute('aria-pressed', vue === v);
     $('bloc-' + v).hidden = vue !== v;
   }
-  $('bloc-liste').replaceChildren(...(l.length ? l.map(carte) : [txt('p', 'Aucun contenu pour ce club : la TV affiche seulement l’horloge.', 'vide')]));
+  const actifs = l.filter(c => Regles.etat(c, Date.now()) === 'ecran'), h = ecrans[club].horloge;
+  $('tour').textContent = nombre(l.length, 'contenu') + (actifs.length ? ', ' + actifs.length + ' à l’écran en ce moment. Un tour complet dure ' + secondes(actifs.reduce((s, c) => s + c.duree + h + 4, 0)) + '.' : '. La TV affiche seulement l’horloge.');
+  if (document.activeElement !== $('t-horloge')) $('t-horloge').value = h;
+  if (listes && !glisse) {
+    const cle = document.activeElement.dataset.cle; // garde le bouton actif au clavier
+    $('playlist').replaceChildren(...(l.length ? l.map(rangee) : [txt('p', 'La playlist est vide. Clique sur + à côté d’un fichier, ou fais-le glisser ici.', 'vide')]));
+    dessinerBiblio(l);
+    if (cle) { const b = document.querySelector('[data-cle="' + cle + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
   dessinerPlanning(l);
-  montrerDuree('c-horloge', ecrans[club].horloge);
   montrerDuree('c-phrase', ecrans[club].dureePhrase);
 }
 
-function carte(c, i, l) {
-  const e = Regles.etat(c, Date.now());
-  const d = txt('div', '', 'carte' + (e === 'pause' || e === 'termine' ? ' dort' : ''));
-  const v = txt('div', '', 'vignette');
-  v.append(Object.assign(new Image(), { src: c.vignette, alt: '' }), txt('span', (c.type === 'video' ? 'Vidéo ' : '') + secondes(c.duree).replace(' secondes', ' s')));
-  const m = txt('div', ''), a = txt('div', '', 'actions');
-  const action = (t, f) => { const b = txt('button', t, 'lien'); b.onclick = f; a.append(b); };
-  action('Modifier', () => ouvrirReglage(c));
-  action('Voir sur l’aperçu', () => { $('apercu').contentWindow.postMessage({ voir: c.uid }, location.origin); $('apercu').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-  action(c.pause ? 'Remettre à l’écran' : 'Mettre en pause', () => modifier(c, { pause: !c.pause }));
-  const q = quand(c);
-  m.append(txt('span', ETATS[e], 'etat ' + e), txt('h3', c.nom), txt('p', q[0].toUpperCase() + q.slice(1), 'discret'), a);
-  const o = txt('div', '', 'ordre');
-  [['↑', 'Passer avant', -1], ['↓', 'Passer après', 1]].forEach(([s, t, sens]) => {
-    const b = txt('button', s), autre = l[i + sens];
-    b.title = t; b.setAttribute('aria-label', t + ' : ' + c.nom); b.disabled = !autre;
-    b.onclick = () => { modifier(c, { rang: autre.rang }); modifier(autre, { rang: c.rang }); };
-    o.append(b);
-  });
-  d.append(v, m, o);
+const nombre = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+function vignetteDe(c, action, nom) {
+  const v = txt('button', '', 'vignette'), i = Object.assign(new Image(), { src: c.vignette, alt: '', draggable: false });
+  v.append(i); if (c.type === 'video') v.append(txt('span', 'Vidéo ' + secondes(c.duree).replace(' secondes', ' s')));
+  v.title = nom; v.setAttribute('aria-label', nom + ' : ' + c.nom); v.onclick = action;
+  return v;
+}
+function glissable(d, quoi) {
+  d.draggable = true;
+  d.ondragstart = e => { glisse = quoi; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', ''); d.classList.add('glisse'); };
+  d.ondragend = () => { glisse = null; reperer(-1); dessiner(); };
+}
+
+/* Bibliothèque */
+const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function dessinerBiblio(l) {
+  const pris = new Set(l.map(c => c.fichier)), mots = simple($('cherche').value).split(/\s+/), f = $('filtre').value, tous = $('origine').value === 'tous';
+  const a = [...biblio.values()].reverse().filter(x => (tous || x.clubs.includes(club)) && mots.every(m => simple(x.nom).includes(m))
+    && (!f || (f === 'libre' ? !pris.has(x.fichier) : x.type === f)));
+  $('biblio').replaceChildren(...a.map(x => {
+    const d = txt('div', '', 'fichier'), p = txt('button', '+', 'plus');
+    p.title = 'Ajouter à la playlist'; p.setAttribute('aria-label', 'Ajouter à la playlist : ' + x.nom); p.dataset.cle = '+' + x.fichier;
+    p.onclick = () => { inserer(x); $('playlist').lastChild.scrollIntoView({ block: 'nearest' }); };
+    d.append(vignetteDe(x, () => ouvrirFiche(x), 'Voir en grand'), p, txt('h4', x.nom));
+    if (pris.has(x.fichier)) d.append(txt('span', 'Dans la playlist', 'pris'));
+    else if (!x.clubs.includes(club)) d.append(txt('span', liste(x.clubs.map(nomClub)), 'discret'));
+    glissable(d, { fichier: x });
+    return d;
+  }));
+  if (!a.length) $('biblio').append(txt('p', biblio.size && ($('cherche').value || f) ? 'Aucun fichier ne correspond.' : 'Aucun fichier. Clique sur « Ajouter des fichiers », ou fais-les glisser ici.', 'vide'));
+}
+
+/* Playlist */
+function rangee(c, i, l) {
+  const e = Regles.etat(c, Date.now()), q = quand(c);
+  const d = txt('div', '', 'rang' + (e === 'pause' || e === 'termine' ? ' dort' : ''));
+  const m = txt('div', ''), p = txt('p', '', 'discret'), b = txt('button', 'Régler', 'lien');
+  if (ETATS[e]) p.append(txt('span', ETATS[e], 'etat ' + e));
+  p.append(q[0].toUpperCase() + q.slice(1)); p.title = q; b.onclick = () => ouvrirReglage(c); b.setAttribute('aria-label', 'Régler : ' + c.nom);
+  const h = txt('h4', c.nom); h.title = c.nom; m.append(h, p, b);
+  const t = txt('label', '', 'temps');
+  if (c.type === 'video') t.append(secondes(c.duree).replace(' secondes', ' s'));
+  else {
+    const n = Object.assign(document.createElement('input'), { type: 'number', value: c.duree, min: DUREE_MIN, max: DUREE_MAX, inputMode: 'numeric' });
+    n.setAttribute('aria-label', 'Secondes à l’écran : ' + c.nom);
+    // Sans redessiner la liste : un clic juste après la frappe doit tomber sur le bon bouton.
+    saisieDuree(n, () => contenus.find(x => x.uid === c.uid).duree, v => { contenus = contenus.map(x => x.uid === c.uid ? { ...x, duree: v } : x); change(false); });
+    t.append(n, ' s');
+  }
+  const o = txt('div', '', 'outils');
+  const outil = (s, nom, f, classe) => { const x = txt('button', s, classe); x.title = nom; x.setAttribute('aria-label', nom + ' : ' + c.nom); x.dataset.cle = s + c.uid; x.disabled = !f; x.onclick = f; o.append(x); };
+  outil('↑', 'Monter', i > 0 && (() => deplacer(c, i - 1)));
+  outil('×', 'Retirer de la playlist', () => retirer(c), 'retirer');
+  outil('↓', 'Descendre', i < l.length - 1 && (() => deplacer(c, i + 2)));
+  d.append(txt('span', String(i + 1), 'n'), vignetteDe(c, () => voir(c.uid), 'Voir sur l’aperçu'), m, t, o);
+  glissable(d, { contenu: c });
   return d;
 }
+// Place le contenu avant celui qui occupe la position « ou », pour ce club seulement.
+function deplacer(c, ou) {
+  const l = duClub(), de = l.findIndex(x => x.uid === c.uid);
+  if (de >= 0) { l.splice(de, 1); if (de < ou) ou--; }
+  l.splice(ou, 0, c);
+  l.forEach((x, i) => { contenus.find(y => y.uid === x.uid).rangs[club] = i; });
+  change();
+}
+function inserer(f, ou) {
+  const l = duClub(), id = nouvelId(), dernier = l[l.length - 1];
+  const c = { ...infosFichier(f), id, periodes: [], jours: [], h1: '', h2: '', pause: false, heure: dernier && dernier.heure || 'hd', uid: id, clubs: [club], rangs: {} };
+  ranger(f, [club]); contenus.push(c); deplacer(c, ou === undefined ? l.length : ou);
+}
+function retirer(c) {
+  const clubs = c.clubs.filter(k => k !== club);
+  contenus = clubs.length ? contenus.map(x => x.uid === c.uid ? { ...x, clubs } : x) : contenus.filter(x => x.uid !== c.uid);
+  change();
+}
+// Montre où tombera ce qu'on fait glisser ; renvoie la position.
+function reperer(y) {
+  const r = [...$('playlist').querySelectorAll('.rang')];
+  let i = y < 0 ? -1 : r.findIndex(d => { const b = d.getBoundingClientRect(); return y < b.top + b.height / 2; });
+  if (y >= 0 && i < 0) i = r.length;
+  r.forEach((d, k) => { d.classList.toggle('avant', k === i); d.classList.toggle('apres', i === r.length && k === i - 1); });
+  $('volet-playlist').classList.toggle('survol', y >= 0);
+  return i;
+}
+$('volet-playlist').ondragover = e => { if (!glisse && !avecFichiers(e)) return; e.preventDefault(); reperer(e.clientY); };
+$('volet-playlist').ondragleave = e => { if (!$('volet-playlist').contains(e.relatedTarget)) reperer(-1); };
+$('volet-playlist').ondrop = e => {
+  if (!glisse) return;
+  e.preventDefault();
+  const i = reperer(e.clientY), g = glisse;
+  glisse = null; reperer(-1);
+  if (g.contenu) deplacer(g.contenu, i); else inserer(g.fichier, i);
+};
 
 function dessinerPlanning(l) {
   const auj = Regles.moment(Date.now());
@@ -248,12 +344,9 @@ function reduire(source, l, h, max) {
   const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(source, 0, 0, c.width, c.height);
   return c;
 }
+const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const vignette = (s, l, h) => reduire(s, l, h, 320).toDataURL('image/jpeg', .7);
-function nouveau(nom, type, ext) {
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  return { uid: id, id, nom: nom.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 60), type, fichier: 'medias/' + id + '.' + ext,
-    duree: 10, clubs: [club], periodes: [], jours: [], h1: '', h2: '', pause: false, rang: Date.now() };
-}
+const nouveau = (nom, type, ext) => ({ nom: nom.replace(/\.[^.]+$/, '').replace(/[-_\s]+/g, ' ').trim().slice(0, 60) || 'Sans nom', type, fichier: 'medias/' + nouvelId() + '.' + ext, duree: 10 });
 
 async function preparer(f) {
   const url = URL.createObjectURL(f);
@@ -277,14 +370,54 @@ async function preparer(f) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-function ajouter(fichiers) { refus = []; attente.push(...fichiers); suivant(); }
-async function suivant() {
-  if ($('reglage').open || !attente.length) return;
-  const f = attente.shift();
-  if (!refus.length) dire('Préparation de ' + f.name + '…');
-  try { const [c, blob] = await preparer(f); if (!refus.length) $('message').hidden = true; ouvrirReglage(c, blob); }
-  catch (e) { refus.push(f.name + ' : ' + e.message + '.'); dire(refus.join('\n')); suivant(); }
+// Les fichiers vont dans la bibliothèque, et aussi dans la playlist s'ils ont été déposés dessus.
+function ajouter(fichiers, ou) {
+  const cible = club;
+  preparation = preparation.then(async () => {
+    const refus = []; let n = 0;
+    for (const f of fichiers) {
+      dire('Préparation du fichier ' + (n + refus.length + 1) + ' sur ' + fichiers.length + '…', 0);
+      try {
+        const [c, blob] = await preparer(f);
+        locaux.set(c.fichier, { blob, url: URL.createObjectURL(blob) });
+        ranger(c, [cible]);
+        if (ou !== undefined && cible === club) inserer(biblio.get(c.fichier), ou + n); else change();
+        n++;
+      } catch (e) { refus.push(f.name + ' : ' + e.message + '.'); }
+    }
+    dire([n ? nombre(n, 'fichier') + (n > 1 ? ' ajoutés' : ' ajouté') + (ou === undefined ? '. Clique sur + pour mettre dans la playlist.' : ' dans la playlist.') : ''].concat(refus).filter(Boolean).join('\n'), refus.length ? 15000 : 7000);
+  });
 }
+
+/* ---------- Fiche d'un fichier ---------- */
+let ficheDe = null;
+function ouvrirFiche(f) {
+  ficheDe = f;
+  const v = document.createElement(f.type === 'video' ? 'video' : 'img');
+  v.className = 'grand'; v.src = adresseFichier(f);
+  if (f.type === 'video') { v.controls = v.muted = v.autoplay = v.loop = true; v.poster = f.vignette; }
+  else { v.alt = f.nom; v.onerror = () => { v.onerror = null; v.src = f.vignette; }; }
+  $('x-apercu').replaceChildren(v); $('x-nom').value = f.nom;
+  const ou = CLUBS.filter(c => duClub(c.cle).some(x => x.fichier === f.fichier)).map(c => c.nom);
+  $('x-infos').textContent = (f.type === 'video' ? 'Vidéo de ' + secondes(f.duree) : 'Image') + ', ' + f.largeur + ' × ' + f.hauteur + '. '
+    + (!ou.length ? 'Dans aucune playlist.' : CLUBS.length > 1 ? 'Dans la playlist : ' + liste(ou) + '.' : 'Dans la playlist.');
+  $('x-supprimer').textContent = 'Supprimer'; $('fiche').showModal();
+}
+function renommer(fichier, nom) {
+  if (!nom || biblio.get(fichier).nom === nom) return;
+  biblio.get(fichier).nom = nom;
+  contenus = contenus.map(c => c.fichier === fichier ? { ...c, nom } : c);
+}
+$('fiche').addEventListener('close', () => {
+  $('x-apercu').replaceChildren(); // arrête la vidéo
+  if (biblio.has(ficheDe.fichier)) renommer(ficheDe.fichier, $('x-nom').value.trim());
+  change();
+});
+$('x-ajouter').onclick = () => { inserer(ficheDe); $('fiche').close(); };
+$('x-supprimer').onclick = e => {
+  if (e.target.textContent === 'Supprimer') { e.target.textContent = e.target.dataset.question; return; }
+  biblio.delete(ficheDe.fichier); contenus = contenus.filter(c => c.fichier !== ficheDe.fichier); $('fiche').close();
+};
 
 /* ---------- Fenêtre de réglage ---------- */
 function pastille(boite, valeur, texte) {
@@ -293,6 +426,13 @@ function pastille(boite, valeur, texte) {
 }
 CLUBS.forEach(c => pastille($('r-clubs'), c.cle, c.nom));
 JOURS.forEach(j => pastille($('r-jours'), j[0], j[1]));
+const PLACES = [['hd', 'En haut à droite'], ['hg', 'En haut à gauche'], ['bd', 'En bas à droite'], ['bg', 'En bas à gauche'], ['bandeau', 'Bandeau vert'], ['noir', 'Bandeau noir'], ['aucune', 'Pas d’heure']];
+const classePlace = p => p === 'noir' ? 'bandeau noir' : p;
+PLACES.forEach(([cle, nom]) => {
+  const l = document.createElement('label');
+  l.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'place', value: cle }), txt('span', '', 'mini ' + classePlace(cle)), nom);
+  $('r-places').append(l);
+});
 const coches = boite => [...boite.querySelectorAll('input:checked')].map(i => i.value);
 
 function lignePeriode(p) {
@@ -309,8 +449,10 @@ function lignePeriode(p) {
 }
 $('r-ajouter').onclick = () => { lignePeriode({ debut: '', fin: '' }).querySelector('input').focus(); suivreReglage(); };
 
-function ouvrirReglage(c, blob) {
-  courant = { ...c }; blobCourant = blob || null;
+function ouvrirReglage(c) {
+  courant = { ...c };
+  $('r-places').querySelector('[value=' + (c.heure || 'hd') + ']').checked = true; $('r-partout').checked = false;
+  $('r-pause').textContent = c.pause ? 'Remettre à l’écran' : 'Mettre en pause';
   $('r-image').src = c.vignette; $('r-nom').value = c.nom;
   $('r-clubs').querySelectorAll('input').forEach(i => i.checked = c.clubs.includes(i.value));
   $('r-jours').querySelectorAll('input').forEach(i => i.checked = c.jours.includes(+i.value));
@@ -320,8 +462,6 @@ function ouvrirReglage(c, blob) {
   $('r-precis').checked = !!(c.jours.length || c.h1 || c.h2);
   $('c-duree').hidden = c.type === 'video'; $('r-video').hidden = c.type !== 'video';
   $('r-video').textContent = 'La vidéo est lue en entier, sans le son : ' + secondes(c.duree) + '.';
-  $('r-supprimer').hidden = !!blob; $('r-supprimer').textContent = 'Supprimer';
-  $('r-ok').textContent = blob ? 'Ajouter' : 'Valider';
   suivreReglage(); $('reglage').showModal();
 }
 
@@ -335,6 +475,7 @@ function suivreReglage() {
   c.periodes = dates ? lignes.filter(p => p.debut || p.fin).sort((a, b) => a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0) : [];
   c.jours = precis ? coches($('r-jours')).map(Number) : []; if (c.jours.length === 7) c.jours = [];
   c.h1 = precis ? $('r-h1').value : ''; c.h2 = precis ? $('r-h2').value : '';
+  c.heure = $('r-places').querySelector(':checked').value; $('r-vignette').className = 'vignette ' + classePlace(c.heure);
   montrerDuree('c-duree', c.duree);
   const erreur = !c.nom ? 'Donne un nom à ce contenu.' : !c.clubs.length ? 'Choisis au moins un club.'
     : dates && c.periodes.length < lignes.length ? 'Choisis les dates, ou retire la ligne vide.'
@@ -348,21 +489,28 @@ $('f-reglage').addEventListener('input', suivreReglage);
 $('f-reglage').addEventListener('submit', e => {
   suivreReglage();
   if ($('r-ok').disabled) { e.preventDefault(); return; }
-  if (blobCourant) { locaux.set(courant.fichier, { blob: blobCourant, url: URL.createObjectURL(blobCourant) }); contenus.push(courant); change(); }
-  else modifier(courant, courant);
+  validerReglage();
 });
-$('reglage').addEventListener('close', () => setTimeout(suivant, 300));
+function validerReglage() {
+  const { nom, clubs, heure, uid } = courant, partout = $('r-partout').checked, l = duClub().map(c => c.uid);
+  // Dans un club ajouté, le contenu se place à la fin.
+  courant.rangs = Object.fromEntries(clubs.map(k => [k, contenus.find(c => c.uid === uid).clubs.includes(k) ? courant.rangs[k] : duClub(k).length]));
+  contenus = contenus.map(c => c.uid === uid ? courant : partout && l.includes(c.uid) ? { ...c, heure } : c);
+  ranger(courant, clubs); renommer(courant.fichier, nom); change(); voir(uid);
+}
 $('r-annuler').onclick = () => $('reglage').close();
-$('r-supprimer').onclick = e => {
-  if (e.target.textContent === 'Supprimer') { e.target.textContent = e.target.dataset.question; return; }
-  contenus = contenus.filter(c => c.uid !== courant.uid); change(); $('reglage').close();
-};
+$('r-retirer').onclick = () => { retirer(contenus.find(c => c.uid === courant.uid)); $('reglage').close(); };
+$('r-pause').onclick = () => { modifier(contenus.find(c => c.uid === courant.uid), { pause: !courant.pause }); $('reglage').close(); };
 /* Durées en secondes : à écrire dans la case, ou avec − et +. */
 const DUREE_MIN = 5, DUREE_MAX = 3600;
 function montrerDuree(id, v, force) {
   const i = $(id).querySelector('input');
   if (force || document.activeElement !== i) i.value = v; // ne pas gêner la frappe
   $(id).querySelector('span').textContent = 'secondes' + (v >= 60 ? ' (' + secondes(v) + ')' : '');
+}
+function saisieDuree(i, lire, ecrire) {
+  i.onfocus = () => i.select();
+  i.onchange = () => { const v = Math.round(i.valueAsNumber); if (v) ecrire(Math.min(DUREE_MAX, Math.max(DUREE_MIN, v))); i.value = lire(); };
 }
 function compteur(id, lire, ecrire) {
   const [moins, plus] = $(id).querySelectorAll('button'), i = $(id).querySelector('input');
@@ -373,15 +521,24 @@ function compteur(id, lire, ecrire) {
   i.onfocus = () => i.select();
 }
 compteur('c-duree', () => courant.duree, v => { courant.duree = v; suivreReglage(); });
-compteur('c-horloge', () => ecrans[club].horloge, v => { ecrans[club].horloge = v; change(); });
+saisieDuree($('t-horloge'), () => ecrans[club].horloge, v => { ecrans[club].horloge = v; change(false); });
 compteur('c-phrase', () => ecrans[club].dureePhrase, v => { ecrans[club].dureePhrase = v; change(); });
 
 /* ---------- Boutons ---------- */
 $('depot').onclick = () => $('fichier').click();
 $('fichier').onchange = e => { ajouter([...e.target.files]); e.target.value = ''; };
-addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add('survol'); });
-addEventListener('dragleave', () => $('depot').classList.remove('survol'));
-addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('survol'); if (!$('app').hidden) ajouter([...e.dataTransfer.files]); });
+const avecFichiers = e => [...e.dataTransfer.types].includes('Files');
+const survol = oui => $('volet-biblio').classList.toggle('survol', oui);
+addEventListener('dragover', e => { if (avecFichiers(e)) { e.preventDefault(); survol(!$('volet-playlist').contains(e.target)); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) { survol(false); reperer(-1); } });
+addEventListener('drop', e => {
+  if (!avecFichiers(e)) return;
+  e.preventDefault(); survol(false);
+  const ou = $('volet-playlist').contains(e.target) ? reperer(e.clientY) : undefined;
+  reperer(-1);
+  if (!$('app').hidden && !document.querySelector('dialog[open]')) ajouter([...e.dataTransfer.files], ou);
+});
+$('cherche').oninput = $('filtre').onchange = $('origine').onchange = () => dessinerBiblio(duClub());
 for (const v of ['liste', 'planning', 'phrases']) $('v-' + v).onclick = () => { vue = v; dessiner(); };
 $('avant').onclick = () => { semaine--; dessiner(); };
 $('apres').onclick = () => { semaine++; dessiner(); };
@@ -397,8 +554,9 @@ const depotsUtiles = [...new Set([CONFIG.depot, ...CLUBS.map(c => c.depot)])].ma
 $('i-depots').textContent = liste(depotsUtiles);
 $('nom-site').textContent = CLUBS.length > 1 ? 'Tous les clubs' : CLUBS[0].nom;
 // Sur le site d'un seul club, pas de choix de club.
-$('clubs').hidden = $('choix-clubs').hidden = $('phrase-partout').hidden = CLUBS.length < 2;
-$('r-supprimer').dataset.question = CLUBS.length > 1 ? 'Supprimer de tous les clubs ?' : 'Confirmer la suppression';
+$('clubs').hidden = $('origine').hidden = $('choix-clubs').hidden = $('phrase-partout').hidden = CLUBS.length < 2;
+$('origine').append(new Option('De ce club', 'club'), new Option('De tous les clubs', 'tous'));
+$('x-supprimer').dataset.question = CLUBS.length > 1 ? 'Supprimer de tous les clubs ?' : 'Confirmer la suppression';
 let acces = null;
 const montrerInstallation = oui => { $('f-installation').hidden = !oui; $('f-connexion').hidden = oui; $('i-retour').hidden = !acces; };
 const erreurConnexion = m => { $('c-erreur').textContent = m; $('c-erreur').hidden = !m; };
@@ -449,5 +607,5 @@ $('sortir').onclick = () => { sessionStorage.removeItem(MEMOIRE); location.reloa
     montrerInstallation(!acces);
   } catch (e) { erreurConnexion('Connexion impossible : ' + e.message + '. Recharge la page.'); }
 })();
-setInterval(() => { if (!$('app').hidden && !$('reglage').open) dessiner(); }, 60000);
+setInterval(() => { if (!$('app').hidden && !document.querySelector('dialog[open]') && !$('playlist').contains(document.activeElement)) dessiner(); }, 60000);
 }

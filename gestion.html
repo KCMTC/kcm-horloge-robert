@@ -36,39 +36,77 @@ button { cursor: pointer; }
 #connexion .discret { color: #b9c4be; margin-top: 18px; }
 
 /* Page */
-header { background: #000; color: #fff; padding: 18px 4vw 0; }
+header { display: flow-root; background: #000; color: #fff; padding: 18px 4vw 0; }
 .haut { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .haut img { width: 150px; display: block; }
 #clubs { display: flex; gap: 6px; flex-wrap: wrap; }
 .club { border: 0; background: #262b29; color: #fff; padding: 13px 24px; border-radius: 12px 12px 0 0; font-size: 18px; }
 .club[aria-selected=true] { background: #fff; color: #000; }
-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 40px; padding: 28px 4vw 60px; max-width: 1500px; margin: auto; }
-@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
-
-#depot { width: 100%; padding: 26px; border: 3px dashed var(--vert); border-radius: 18px; background: var(--vert-pale); text-align: center; }
-#depot b { display: block; font-size: 21px; font-weight: 800; }
-#depot.survol { background: var(--vert); }
-.barre { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 30px 0 14px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; padding: 18px 3vw 40px; max-width: 1900px; margin: auto; }
+.barre { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 .barre h2 { font-size: 23px; }
 .choix { display: flex; border: 2px solid #000; border-radius: 99px; overflow: hidden; }
 .choix button { border: 0; background: #fff; padding: 9px 20px; min-height: 42px; }
 .choix button[aria-pressed=true] { background: #000; color: #fff; }
 
-.carte { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 18px 0; border-top: 1px solid var(--trait); }
+/* Bibliothèque et playlist côte à côte, chacune avec son propre défilement */
+#bloc-liste { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; }
+.volet { display: flex; flex-direction: column; height: calc(100vh - 300px); min-height: 480px; border: 2px solid var(--trait); border-radius: 18px; overflow: hidden; }
+.volet.survol { border-color: var(--vert); box-shadow: 0 0 0 4px var(--vert); }
+.tete { padding: 14px 16px; border-bottom: 2px solid var(--trait); display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.tete h3 { font-size: 20px; margin-right: auto; }
+.tete .discret { width: 100%; }
+.tete input[type=search], .tete select { min-height: 44px; padding: 6px 12px; border: 2px solid #8a938e; border-radius: 10px; background: #fff; font: inherit; color: #000; }
+.tete input[type=search] { flex: 1 1 130px; }
+.tete select { flex: 0 1 auto; max-width: 100%; }
+.defile { flex: 1; overflow-y: auto; padding: 14px 16px; }
+.vide { padding: 30px 0; color: var(--gris); }
 .vignette { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 10px; overflow: hidden; }
 .vignette img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.vignette span { position: absolute; right: 6px; bottom: 6px; background: #000; color: #fff; font-size: 13px; padding: 1px 8px; border-radius: 6px; }
-.carte.dort .vignette img { opacity: .4; }
-.carte h3 { font-size: 19px; overflow-wrap: anywhere; }
-.carte .actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
-.etat { display: inline-block; font-size: 14px; padding: 2px 12px; border-radius: 99px; background: #e9eceb; margin-bottom: 6px; }
-.etat.ecran { background: var(--vert); }
+.vignette span { position: absolute; left: 6px; bottom: 6px; background: #000; color: #fff; font-size: 13px; padding: 1px 8px; border-radius: 6px; }
+
+#biblio { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 16px 12px; align-content: start; }
+#biblio .vide { grid-column: 1 / -1; }
+.fichier { position: relative; }
+.fichier .vignette { display: block; width: 100%; border: 0; padding: 0; cursor: zoom-in; }
+.fichier h4 { margin: 6px 0 0; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fichier .pris { font-size: 13px; color: #1c6b48; }
+.plus { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #fff; background: var(--vert); font-size: 22px; line-height: 1; font-weight: 800; padding: 0; }
+.plus:hover { background: #fff; }
+
+.rang { display: grid; grid-template-columns: 26px 100px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--trait); position: relative; background: #fff; cursor: grab; }
+.rang > .n { text-align: center; color: var(--gris); font-size: 15px; }
+.rang .vignette { border: 0; padding: 0; width: 100%; cursor: pointer; }
+.rang.dort .vignette img { opacity: .4; }
+.rang h4 { margin: 0; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rang p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rang .lien { padding: 2px 0; font-size: 15px; }
+.rang.avant::before, .rang.apres::after { content: ''; position: absolute; left: 0; right: 0; height: 5px; border-radius: 9px; background: var(--vert); }
+.rang.avant::before { top: -3px; }
+.rang.apres::after { bottom: -3px; }
+.rang.glisse, .fichier.glisse { opacity: .35; }
+.temps { font-size: 14px; white-space: nowrap; }
+.temps input { margin-left: 6px; width: 64px; min-height: 42px; text-align: center; font-weight: 800; border: 2px solid #8a938e; border-radius: 10px; background: #fff; appearance: textfield; -moz-appearance: textfield; }
+.temps input::-webkit-inner-spin-button { display: none; }
+.outils { display: grid; grid-template-columns: 34px 34px; gap: 4px; }
+.outils button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--trait); background: #fff; padding: 0; line-height: 1; }
+.outils button:hover:enabled { border-color: #000; }
+.outils button:disabled { opacity: .25; cursor: default; }
+.outils .retirer { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #b3261e; font-size: 20px; }
+.etat { display: inline-block; font-size: 13px; padding: 0 9px; border-radius: 99px; background: #e9eceb; color: #000; margin-right: 6px; }
 .etat.avenir { background: #fff; box-shadow: inset 0 0 0 2px var(--vert); }
-.ordre { display: flex; flex-direction: column; gap: 6px; }
-.ordre button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--trait); background: #fff; font-size: 18px; }
-.ordre button:disabled { opacity: .25; cursor: default; }
-@media (max-width: 600px) { .carte { grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; } }
-.vide { padding: 40px 0; border-top: 1px solid var(--trait); }
+
+@media (max-width: 1300px) { main { grid-template-columns: minmax(0, 1fr); } aside { position: static !important; max-width: 560px; } }
+@media (max-width: 900px) {
+  #bloc-liste { grid-template-columns: minmax(0, 1fr); }
+  .volet { height: auto; min-height: 0; max-height: 80vh; }
+}
+@media (max-width: 560px) {
+  .rang { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px 10px; }
+  .rang > .n { display: none; }
+  .rang .temps { grid-column: 2; grid-row: 2; }
+  .rang .outils { grid-column: 3; grid-row: 1 / 3; }
+}
 
 /* Aperçu */
 aside { position: sticky; top: 20px; align-self: start; }
@@ -103,7 +141,7 @@ aside section { border-top: 1px solid var(--trait); margin-top: 22px; padding-to
 dialog { border: 0; border-radius: 20px; padding: 0; width: min(680px, 94vw); max-height: 92vh; color: #000; }
 dialog::backdrop { background: rgba(0, 0, 0, .7); }
 dialog form { padding: 26px 28px 0; }
-.entete { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: center; }
+.entete { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: center; }
 @media (max-width: 560px) { .entete { grid-template-columns: minmax(0, 1fr); } }
 fieldset { border: 0; border-top: 1px solid var(--trait); padding: 18px 0 0; margin: 20px 0 0; }
 legend { float: left; width: 100%; font-weight: 800; font-size: 18px; margin-bottom: 10px; }
@@ -116,6 +154,31 @@ dialog input[type=text] { width: 100%; }
 .pastilles input:checked + span { background: var(--vert); border-color: var(--vert); }
 .pastilles input:focus-visible + span { outline: 3px solid #000; outline-offset: 2px; }
 .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+/* Place de l'heure */
+.places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 620px) { .places { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.places label { position: relative; text-align: center; font-size: 14px; line-height: 1.25; cursor: pointer; }
+.places input { position: absolute; opacity: 0; }
+.mini { display: block; position: relative; aspect-ratio: 16/9; border: 3px solid #8a938e; border-radius: 10px; background: #e9eceb; margin-bottom: 5px; overflow: hidden; }
+.places input:checked + .mini { border-color: #000; background: var(--vert-pale); box-shadow: 0 0 0 3px var(--vert); }
+.places input:focus-visible + .mini { outline: 3px solid #000; outline-offset: 3px; }
+.mini::after, .essai-heure { content: ''; position: absolute; background: #000; width: 34%; height: 32%; right: 0; top: 0; }
+.mini.hg::after, .mini.bg::after { right: auto; left: 0; }
+.mini.bd::after, .mini.bg::after { top: auto; bottom: 0; }
+.mini.bandeau::after { width: 100%; height: 22%; background: #54be91; }
+.mini.noir::after { background: #000; }
+.mini.aucune::after { display: none; }
+/* La vignette de la fenêtre montre où sera l'heure */
+.essai-heure { width: auto; height: auto; padding: 4px 9px 5px; color: #fff; font-size: 17px; font-weight: 800; line-height: 1.1; }
+.hg > .essai-heure, .bg > .essai-heure { right: auto; left: 0; }
+.bd > .essai-heure, .bg > .essai-heure { top: auto; bottom: 0; }
+.bandeau > .essai-heure { left: 0; text-align: right; background: var(--vert); color: #000; }
+.noir > .essai-heure { background: #000; color: #fff; }
+.bandeau > img { position: absolute; top: 13.5%; height: 86.5%; }
+.aucune > .essai-heure { display: none; }
+#f-fichier .grand { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 12px; display: block; object-fit: contain; margin-bottom: 16px; }
+#fiche { width: min(860px, 94vw); }
+#f-fichier #x-infos { margin: 10px 0 0; }
 .resume { background: var(--vert-pale); border-radius: 12px; padding: 12px 16px; width: 100%; }
 .resume.erreur { background: #fbe4e2; }
 .pied { position: sticky; bottom: 0; background: #fff; display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 0 22px; margin-top: 6px; }
@@ -133,6 +196,8 @@ dialog input[type=text] { width: 100%; }
 #c-erreur { background: #fbe4e2; color: #000; border-radius: 10px; padding: 12px 16px; margin-top: 18px; }
 #envoi { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; background: var(--vert); padding: 12px 4vw; }
 #envoi-texte { margin-right: auto; font-size: 18px; }
+#envoi.calme { background: var(--vert-pale); }
+#envoi.calme button { visibility: hidden; }
 #envoi .btn { background: #000; border-color: #000; color: #fff; }
 .phrase { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-top: 10px; }
 .phrase input { min-height: 46px; padding: 6px 12px; border: 2px solid #8a938e; border-radius: 10px; width: 100%; }
@@ -186,24 +251,47 @@ dialog input[type=text] { width: 100%; }
     </div>
     <div id="clubs" role="tablist" aria-label="Clubs"></div>
   </header>
-  <div id="envoi" hidden>
+  <div id="envoi">
     <span id="envoi-texte"></span>
     <button class="lien" id="annuler-tout">Tout annuler</button>
     <button class="btn" id="envoyer">Envoyer sur les TV</button>
   </div>
   <main>
     <div>
-      <button id="depot"><b>Ajouter une image ou une vidéo</b>Clique ici ou fais glisser le fichier</button>
       <input type="file" id="fichier" accept="image/*,video/*" multiple hidden>
       <div class="barre">
         <h2 id="titre"></h2>
         <div class="choix">
-          <button id="v-liste" aria-pressed="true">Liste</button>
+          <button id="v-liste" aria-pressed="true">Playlist</button>
           <button id="v-planning" aria-pressed="false">Planning</button>
           <button id="v-phrases" aria-pressed="false">Phrases</button>
         </div>
       </div>
-      <div id="bloc-liste"></div>
+      <div id="bloc-liste">
+        <section class="volet" id="volet-biblio" aria-label="Mes fichiers">
+          <div class="tete">
+            <h3>Mes fichiers</h3>
+            <button class="btn plein" id="depot">Ajouter des fichiers</button>
+            <input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher un fichier">
+            <select id="filtre" aria-label="Fichiers à montrer">
+              <option value="">Tous</option>
+              <option value="libre">Pas dans la playlist</option>
+              <option value="image">Images</option>
+              <option value="video">Vidéos</option>
+            </select>
+            <select id="origine" aria-label="Fichiers de quel club"></select>
+          </div>
+          <div class="defile" id="biblio"></div>
+        </section>
+        <section class="volet" id="volet-playlist" aria-label="Playlist">
+          <div class="tete">
+            <h3>Playlist</h3>
+            <label class="temps">Horloge entre deux contenus <input type="number" id="t-horloge" inputmode="numeric" min="5" max="3600"> s</label>
+            <span class="discret" id="tour"></span>
+          </div>
+          <div class="defile" id="playlist"></div>
+        </section>
+      </div>
       <div id="bloc-planning" hidden>
         <div class="semaines">
           <button class="btn" id="avant">Avant</button>
@@ -228,10 +316,6 @@ dialog input[type=text] { width: 100%; }
       <h2>Aperçu de la TV</h2>
       <iframe id="apercu" title="Aperçu de l’écran TV"></iframe>
       <section>
-        <h3>Temps d’horloge entre deux contenus</h3>
-        <div class="compteur" id="c-horloge"><button aria-label="Moins">−</button><input type="number" inputmode="numeric" min="5" max="3600" aria-label="Temps d’horloge, en secondes"><span></span><button aria-label="Plus">+</button></div>
-      </section>
-      <section>
         <h3>Adresse à mettre sur la TV</h3>
         <span id="adresse"></span>
         <button class="btn" id="ouvrir">Ouvrir en grand</button>
@@ -248,7 +332,7 @@ dialog input[type=text] { width: 100%; }
 <dialog id="reglage">
   <form method="dialog" id="f-reglage">
     <div class="entete">
-      <div class="vignette"><img id="r-image" alt=""></div>
+      <div class="vignette" id="r-vignette"><img id="r-image" alt=""><b class="essai-heure">15:32</b></div>
       <div><label for="r-nom">Nom</label><input type="text" id="r-nom" maxlength="60"></div>
     </div>
     <fieldset id="choix-clubs">
@@ -259,6 +343,11 @@ dialog input[type=text] { width: 100%; }
       <legend>Combien de temps à l’écran ?</legend>
       <div class="compteur" id="c-duree"><button type="button" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="5" max="3600" aria-label="Temps à l’écran, en secondes"><span></span><button type="button" aria-label="Plus">+</button></div>
       <p id="r-video"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Où mettre l’heure ?</legend>
+      <div class="places" id="r-places"></div>
+      <div class="ligne"><label><input type="checkbox" id="r-partout"> Pareil pour toute la playlist</label></div>
     </fieldset>
     <fieldset>
       <legend>Quand ?</legend>
@@ -282,9 +371,22 @@ dialog input[type=text] { width: 100%; }
     </fieldset>
     <div class="pied">
       <p class="resume" id="r-resume" aria-live="polite"></p>
-      <button type="button" class="btn danger" id="r-supprimer">Supprimer</button>
+      <button type="button" class="btn danger" id="r-retirer">Retirer de la playlist</button>
+      <button type="button" class="btn" id="r-pause"></button>
       <button type="button" class="btn" id="r-annuler">Annuler</button>
       <button class="btn plein" id="r-ok">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="fiche">
+  <form method="dialog" id="f-fichier">
+    <div id="x-apercu"></div>
+    <label for="x-nom">Nom</label><input type="text" id="x-nom" maxlength="60">
+    <p class="discret" id="x-infos"></p>
+    <div class="pied">
+      <button type="button" class="btn danger" id="x-supprimer">Supprimer</button>
+      <button class="btn">Fermer</button>
+      <button type="button" class="btn plein" id="x-ajouter">Ajouter à la playlist</button>
     </div>
   </form>
 </dialog>

@@ -60,6 +60,17 @@ body {
 }
 #pastille b { display: block; font-weight: 800; font-size: 5.6rem; }
 #pastille span { display: block; margin-top: .7rem; font-size: 1.7rem; }
+/* Place de l'heure sur un contenu : hd (haut droite, par défaut), hg, bd, bg, bandeau (vert) ou noir (bandeau noir) */
+#pastille.hg, #pastille.bg { right: auto; left: 0; text-align: left; }
+#pastille.bd, #pastille.bg { top: auto; bottom: 0; }
+#pastille img { display: none; }
+#pastille.bandeau { left: 0; height: 7.6rem; padding: 0; background: #7fcba9; color: #000; }
+#pastille.bandeau img { display: block; position: absolute; left: 2.5rem; top: 1.7rem; height: 4.2rem; filter: brightness(0); }
+#pastille.bandeau span { position: absolute; left: 0; right: 0; top: 2.4rem; margin: 0; text-align: center; font-size: 2.8rem; }
+#pastille.bandeau b { position: absolute; right: 2.5rem; top: 1rem; }
+#pastille.noir { background: #000; color: #fff; }
+#pastille.noir img { filter: none; }
+#media.bandeau { top: 7.6rem; }
 #symbole { position: absolute; width: 46rem; left: 6rem; top: -3rem; opacity: .95; }
 #phrase {
   position: absolute; left: 3rem; width: 26rem; bottom: 5rem;
@@ -94,7 +105,7 @@ body {
 </div>
 
 <div id="media"></div>
-<div id="pastille"><b id="p-heure"></b><span id="p-date"></span></div>
+<div id="pastille"><img src="images/logo-keepcool.png" alt=""><b id="p-heure"></b><span id="p-date"></span></div>
 
 <div id="panneau">
   <img id="symbole" src="images/symbole-blanc.png" alt="">
@@ -428,10 +439,12 @@ body {
     if (c.type === 'video' && ecoule > 3) { try { el.currentTime = ecoule - 1; } catch (e) {} }
     document.body.className = 'couvre';
     setTimeout(function () {
-      boite.className = cote ? 'cote' : '';
+      var place = c.heure || 'hd';
+      boite.className = cote ? 'cote' : place === 'bandeau' || place === 'noir' ? 'bandeau' : '';
+      $('pastille').className = place === 'noir' ? 'bandeau noir' : place;
       boite.appendChild(el);
       boite.style.display = 'block';
-      $('pastille').style.display = cote ? 'none' : 'block';
+      $('pastille').style.display = cote || place === 'aucune' ? 'none' : 'block';
       document.body.className = 'media';
       phase = 'media';
       if (c.type === 'video') {
