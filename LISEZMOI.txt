@@ -1,0 +1,4 @@
+Ecran TV du club Le Robert : horloge, images et videos.
+Depot PUBLIC : ne jamais y ecrire de cle GitHub ni de mot de passe.
+Les pages sont copiees depuis kcm-horloge (copier-vers-clubs.sh) : ne pas les modifier ici.
+ecran.json et medias/ sont ecrits par la page de gestion.

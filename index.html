@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Heure Martinique</title>
+<link rel="icon" href="images/symbole-blanc.png">
+<style>
+/* Compatible avec les anciens navigateurs de TV : pas de grid, clamp(), gap ni variables CSS. */
+@font-face { font-family: Jakarta; font-weight: 800; src: url(polices/PlusJakartaSans-ExtraBold.ttf); }
+@font-face { font-family: Jakarta; font-weight: 600; src: url(polices/PlusJakartaSans-SemiBold.ttf); }
+@font-face { font-family: Jakarta; font-weight: 300; font-style: italic; src: url(polices/PlusJakartaSans-LightItalic.ttf); }
+@font-face { font-family: Jakarta; font-weight: 800; font-style: italic; src: url(polices/PlusJakartaSans-ExtraBoldItalic.ttf); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* 1rem = 1/100 de la largeur d'un écran 16:9 ; tout le reste en découle. */
+html { font-size: 1vw; height: 100%; }
+@media (min-aspect-ratio: 16/9) { html { font-size: 1.7778vh; } }
+
+body {
+  position: relative; height: 100%; overflow: hidden; cursor: none;
+  background: #000; color: #fff;
+  font-family: Jakarta, Arial, sans-serif; font-weight: 600;
+}
+
+/* Partie gauche : l'heure */
+#heure-bloc { position: absolute; top: 0; left: 0; bottom: 0; right: 56.25vh; }
+#logo { position: absolute; top: 5rem; left: 5rem; width: 17rem; }
+#centre { position: absolute; left: 5rem; right: 0; top: 53%; transform: translateY(-50%); }
+#heure { font-weight: 800; font-size: 17rem; line-height: 1; margin-left: -0.03em; white-space: nowrap; }
+#heure span { display: inline-block; text-align: center; }
+.c { width: .66em; }
+.p { width: .36em; position: relative; top: -.07em; }
+#heure .s { font-size: 5.5rem; color: #7fbf9c; }
+#s1 { margin-left: .27em; }
+#date { font-size: 4.1rem; line-height: 1.2; margin-top: 1.6rem; font-style: italic; font-weight: 300; }
+#date b { font-weight: 800; }
+#lieu { position: absolute; left: 5rem; bottom: 5rem; font-size: 2rem; line-height: 1; }
+
+/* Partie droite : format 9:16, comme les visuels 1080 x 1920 de la franchise */
+#panneau {
+  position: absolute; z-index: 4; top: 0; left: 0; bottom: 0; width: 100%; overflow: hidden;
+  background: #6cc49f;
+  background: linear-gradient(200deg, #7fcba9 0%, #54be91 100%);
+  transition: transform 1s cubic-bezier(.7, 0, .2, 1);
+  transform: translateX(calc(100vw - 56.25vh));
+}
+.couvre #panneau { transform: none; }
+.media #panneau { transform: translateX(-101%); }
+
+/* Contenu (image ou vidéo) */
+#media { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; left: 0; background: #000; display: none; }
+#media img, #media video { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+#media.cote { left: auto; width: 56.25vh; } /* visuel vertical : l'heure reste affichée à côté */
+#pastille {
+  position: absolute; z-index: 3; top: 0; right: 0; padding: 1.5rem 2.2rem 1.6rem; display: none;
+  background: #000; text-align: right; line-height: 1;
+}
+#pastille b { display: block; font-weight: 800; font-size: 5.6rem; }
+#pastille span { display: block; margin-top: .7rem; font-size: 1.7rem; }
+#symbole { position: absolute; width: 46rem; left: 6rem; top: -3rem; opacity: .95; }
+#phrase {
+  position: absolute; left: 3rem; width: 26rem; bottom: 5rem;
+  font-size: 3.3rem; line-height: 1.15; font-style: italic; font-weight: 300;
+  color: #000; transition: opacity .8s;
+}
+#phrase b { display: block; font-weight: 800; }
+
+/* Écrans verticaux : l'heure en haut, le panneau en bas */
+@media (max-aspect-ratio: 1/1) {
+  html { font-size: 1.6vw; }
+  #heure-bloc { right: 0; bottom: 42%; }
+  #heure { font-size: 14.8rem; }
+  #heure .s { font-size: 5rem; }
+  #panneau { transform: translateY(58%); }
+  .media #panneau { transform: translateY(-101%); }
+  #media.cote { left: 0; width: 100%; top: 58%; }
+  #symbole { width: 58rem; left: 24rem; top: -15rem; }
+  #phrase { left: 5rem; width: 52rem; bottom: auto; top: 28rem; font-size: 4.2rem; }
+}
+</style>
+</head>
+<body>
+
+<div id="heure-bloc">
+  <img id="logo" src="images/logo-keepcool.png" alt="Keepcool">
+  <div id="centre">
+    <div id="heure"><span class="c" id="h1"></span><span class="c" id="h2"></span><span class="p">:</span><span class="c" id="m1"></span><span class="c" id="m2"></span><span class="c s" id="s1"></span><span class="c s" id="s2"></span></div>
+    <div id="date"></div>
+  </div>
+  <div id="lieu">Martinique</div>
+</div>
+
+<div id="media"></div>
+<div id="pastille"><b id="p-heure"></b><span id="p-date"></span></div>
+
+<div id="panneau">
+  <img id="symbole" src="images/symbole-blanc.png" alt="">
+  <div id="phrase"></div>
+</div>
+
+<script src="config.js"></script>
+<script src="regles.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Réglages ---------- */
+
+  var RESYNCHRO = 15 * 60 * 1000;   // remise à l'heure et recherche d'une nouvelle version de la page
+  var UTC_MARTINIQUE = -4;          // UTC-4 toute l'année, pas d'heure d'été
+
+  /* ---------- Affichage ---------- */
+
+  var JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+    'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+  var decalage = 0; // heure exacte - heure de la TV, en ms
+  var affiche = {};
+  var ecran = { phrases: Regles.PHRASES, dureePhrase: 20, horloge: 20, contenus: [] }; // réglages du club
+
+  function $(id) { return document.getElementById(id); }
+
+  // N'écrit que ce qui change, pour ménager les petits processeurs des TV.
+  function ecrire(id, html) {
+    if (affiche[id] !== html) { affiche[id] = html; $(id).innerHTML = html; }
+  }
+
+  function deuxChiffres(prefixe, n) {
+    ecrire(prefixe + '1', String(Math.floor(n / 10)));
+    ecrire(prefixe + '2', String(n % 10));
+  }
+
+  function echapper(t) {
+    return String(t).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+  }
+
+  function afficherPhrase(p) {
+    var html = p ? echapper(p.a) + ' <b>' + echapper(p.b) + '</b>' : '';
+    if (affiche.prevue === html) return;
+    var premiere = affiche.prevue === undefined;
+    affiche.prevue = html;
+    if (premiere) { ecrire('phrase', html); return; }
+    $('phrase').style.opacity = 0;
+    setTimeout(function () {
+      ecrire('phrase', affiche.prevue);
+      $('phrase').style.opacity = 1;
+    }, 850);
+  }
+
+  function battre() {
+    var exact = Date.now() + decalage;
+    var d = new Date(exact + UTC_MARTINIQUE * 3600000); // à lire avec les getUTC...
+    var jour = d.getUTCDate();
+
+    deuxChiffres('h', d.getUTCHours());
+    deuxChiffres('m', d.getUTCMinutes());
+    deuxChiffres('s', d.getUTCSeconds());
+    ecrire('date', JOURS[d.getUTCDay()] + ' <b>' + (jour === 1 ? '1er' : jour) + ' ' +
+      MOIS[d.getUTCMonth()] + '</b>');
+    ecrire('p-heure', ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2));
+    ecrire('p-date', JOURS[d.getUTCDay()] + ' ' + (jour === 1 ? '1er' : jour) + ' ' + MOIS[d.getUTCMonth()]);
+
+    var secondes = Math.floor(exact / 1000);
+    afficherPhrase(ecran.phrases[Math.floor(secondes / ecran.dureePhrase) % ecran.phrases.length]);
+
+    // Déplace le contenu de quelques pixels chaque minute contre le marquage des dalles.
+    var minute = Math.floor(secondes / 60);
+    var glisse = 'translate(' + (minute % 5 - 2) * 3 + 'px,' + (Math.floor(minute / 5) % 5 - 2) * 3 + 'px)';
+    if (affiche.glisse !== glisse) {
+      affiche.glisse = glisse;
+      $('heure-bloc').style.transform = glisse;
+      $('phrase').style.transform = glisse;
+    }
+
+    setTimeout(battre, 1000 - (exact % 1000) + 5);
+  }
+
+  /* ---------- Mise à l'heure ----------
+     L'horloge d'une TV dérive souvent. On lit l'heure dans l'en-tête Date du
+     serveur : elle est arrondie à la seconde, donc on croise plusieurs lectures
+     pour réduire l'incertitude. Sans réseau, l'heure de la TV est utilisée. */
+
+  var LECTURES = 8;
+  var enCours = false;
+
+  function lireServeur(suite) {
+    var x = new XMLHttpRequest();
+    var debut = Date.now();
+    x.open('HEAD', location.pathname + '?t=' + debut + Math.random(), true);
+    x.timeout = 8000;
+    x.onload = function () {
+      var fin = Date.now();
+      var date = Date.parse(x.getResponseHeader('Date') || '');
+      if (x.status !== 200 || isNaN(date)) { suite(null); return; }
+      suite({ min: date - fin, max: date + 1000 - debut });
+    };
+    x.onerror = x.ontimeout = function () { suite(null); };
+    x.send();
+  }
+
+  function synchroniser() {
+    if (enCours || location.protocol === 'file:') return;
+    enCours = true;
+    var min = -Infinity, max = Infinity, bonnes = 0, reste = LECTURES;
+
+    function terminer() {
+      enCours = false;
+      if (bonnes && min <= max) {
+        decalage = Math.round((min + max) / 2);
+        document.documentElement.setAttribute('data-sync', 'decalage ' + decalage +
+          ' ms, precision ' + Math.round((max - min) / 2) + ' ms');
+      }
+    }
+
+    lireServeur(function suivante(r) {
+      if (!r) { terminer(); return; }
+      min = Math.max(min, r.min);
+      max = Math.min(max, r.max);
+      bonnes++;
+      if (--reste === 0) { terminer(); return; }
+      // 1,13 s d'écart : chaque lecture tombe à un autre moment de la seconde.
+      setTimeout(function () { lireServeur(suivante); }, 1130);
+    });
+  }
+
+  // Au retour de veille ou si l'horloge de la TV saute, on se remet à l'heure aussitôt.
+  var dernier = Date.now();
+  setInterval(function () {
+    var t = Date.now();
+    if (Math.abs(t - dernier - 5000) > 3000) setTimeout(synchroniser, 2000);
+    dernier = t;
+  }, 5000);
+
+  /* ---------- Contenus du club : ?club=ducos, ou CONFIG.defaut sur le site d'un club ---------- */
+
+  var club = (/[?&]club=([^&]*)/.exec(location.search) || [])[1] || CONFIG.defaut;
+  var dernierId = null;      // dernier contenu passé
+  var demande = null;        // « Voir » depuis la page de gestion
+  var phase = 'horloge';     // horloge, chargement, media ou transition
+  var depuis = Date.now();   // début du passage de l'horloge
+  var finir = null;
+  var TRANSITION = 1050;
+
+  var infos = CONFIG.clubs.filter(function (c) { return c.cle === club; })[0];
+  // Aperçu dans la page de gestion : montre le brouillon, avant l'envoi.
+  var apercu = /[?&]apercu=1/.test(location.search) && window.parent !== window ? window.parent : null;
+  var base = infos && (/^(localhost|127\.)/.test(location.hostname) ? infos.dossier : infos.site + infos.dossier);
+  var fichiers = {};         // chemin -> adresse en mémoire : chaque fichier n'est téléchargé qu'une fois
+  var rates = {};            // fichiers introuvables : nouvel essai à la prochaine lecture
+  var telechargement = false;
+  var recharger = false;     // nouvelle version de la page : on attend le retour de l'horloge
+
+  if (infos) ecrire('lieu', infos.nom + ', Martinique');
+
+  // « no-cache » : le navigateur demande si le fichier a changé et ne le retélécharge que dans ce cas.
+  function lire(chemin, type, suite) {
+    var x = new XMLHttpRequest();
+    x.open('GET', chemin, true);
+    x.responseType = type;
+    if (type === 'text') { x.timeout = 20000; x.setRequestHeader('Cache-Control', 'no-cache'); }
+    x.onload = function () { suite(x.status === 200 ? x.response : null); };
+    x.onerror = x.ontimeout = function () { suite(null); };
+    x.send();
+  }
+
+  function relire() {
+    if (apercu) { ecran = apercu.ecranBrouillon(club); return; }
+    lire(base + 'ecran.json', 'text', function (t) {
+      try { if (t) ecran = JSON.parse(t); } catch (e) { return; }
+      rates = {};
+      telecharger();
+    });
+  }
+
+  // Télécharge d'avance, un par un, ce qui est diffusé ou programmé, et oublie le reste.
+  function telecharger() {
+    var utiles = {}, suivant = null;
+    ecran.contenus.forEach(function (c) {
+      var e = Regles.etat(c, Date.now() + decalage);
+      if (e === 'pause' || e === 'termine') return;
+      utiles[c.fichier] = 1;
+      if (!fichiers[c.fichier] && !rates[c.fichier] && !suivant) suivant = c;
+    });
+    if (phase === 'horloge') Object.keys(fichiers).forEach(function (f) {
+      if (!utiles[f]) { URL.revokeObjectURL(fichiers[f]); delete fichiers[f]; }
+    });
+    if (!suivant || telechargement) return;
+    telechargement = true;
+    lire(base + suivant.fichier, 'blob', function (b) {
+      telechargement = false;
+      if (b) fichiers[suivant.fichier] = URL.createObjectURL(b);
+      else rates[suivant.fichier] = 1;
+      telecharger();
+    });
+  }
+
+  function adresse(c) { return apercu ? apercu.adresseFichier(c) : fichiers[c.fichier]; }
+
+  function prochain() {
+    var liste = ecran.contenus.filter(function (c) {
+      return Regles.etat(c, Date.now() + decalage) === 'ecran' && adresse(c);
+    });
+    if (!liste.length) return null;
+    var dernier = ecran.contenus.filter(function (c) { return c.id === dernierId; })[0];
+    var rang = dernier ? dernier.rang : -Infinity;
+    return liste.filter(function (c) { return c.rang > rang; })[0] || liste[0];
+  }
+
+  // Compare la page en ligne à celle lue au démarrage pour savoir s'il faut recharger.
+  var pages = {};
+  function chercherVersion() {
+    ['index.html', 'config.js', 'regles.js'].forEach(function (p) {
+      lire(p, 'text', function (t) {
+        if (!t) return;
+        if (pages[p] && pages[p] !== t) recharger = true;
+        pages[p] = pages[p] || t;
+      });
+    });
+  }
+
+  // Charge le contenu avant la transition ; s'il est illisible, l'horloge reste en place.
+  function charger(c) {
+    phase = 'chargement';
+    var url = adresse(c);
+    var el = document.createElement(c.type === 'video' ? 'video' : 'img');
+    var fait = false;
+    function pret(ok) {
+      if (fait) return;
+      fait = true;
+      clearTimeout(garde);
+      if (ok) montrer(c, el);
+      else { phase = 'horloge'; depuis = Date.now(); }
+    }
+    var garde = setTimeout(function () { pret(false); }, 20000);
+    if (!url) { pret(false); return; }
+    el.onerror = function () { pret(false); };
+    if (c.type === 'video') {
+      el.muted = true;
+      el.setAttribute('muted', '');
+      el.setAttribute('playsinline', '');
+      el.preload = 'auto';
+      el.oncanplay = function () { pret(true); };
+    } else {
+      el.onload = function () { pret(true); };
+    }
+    el.src = url;
+  }
+
+  // Le panneau vert recouvre l'écran, puis découvre le contenu ; et inversement au retour.
+  function montrer(c, el) {
+    var boite = $('media'), minuteur;
+    var cote = c.hauteur > c.largeur ? window.innerWidth > window.innerHeight : window.innerHeight > window.innerWidth;
+    phase = 'transition';
+    document.body.className = 'couvre';
+    setTimeout(function () {
+      boite.className = cote ? 'cote' : '';
+      boite.appendChild(el);
+      boite.style.display = 'block';
+      $('pastille').style.display = cote ? 'none' : 'block';
+      document.body.className = 'media';
+      phase = 'media';
+      if (c.type === 'video') {
+        el.onended = retour;
+        el.onerror = retour;
+        var lecture = el.play();
+        if (lecture && lecture['catch']) lecture['catch'](retour);
+      }
+      // Pour une vidéo, simple garde-fou au cas où la lecture se bloque.
+      minuteur = setTimeout(retour, (c.type === 'video' ? (el.duration || 60) + 8 : c.duree + 1) * 1000);
+      finir = retour;
+    }, TRANSITION + 250);
+
+    function retour() {
+      if (finir !== retour) return;
+      finir = null;
+      clearTimeout(minuteur);
+      phase = 'transition';
+      document.body.className = 'couvre';
+      setTimeout(function () {
+        boite.style.display = 'none';
+        $('pastille').style.display = 'none';
+        el.onended = el.onerror = null;
+        if (el.pause) el.pause();
+        boite.innerHTML = '';
+        el.removeAttribute('src');
+        document.body.className = '';
+        phase = 'horloge';
+        depuis = Date.now();
+      }, TRANSITION + 250);
+    }
+  }
+
+  setInterval(function () {
+    if (phase === 'media' && demande && finir) { finir(); return; }
+    if (phase !== 'horloge') return;
+    if (recharger && !apercu) { location.reload(); return; }
+    var c = null, ecoule = Date.now() - depuis;
+    if (demande && ecoule > 1200) {
+      c = ecran.contenus.filter(function (x) { return x.id === demande; })[0];
+      demande = null;
+    } else if (ecoule < 0 || ecoule >= ecran.horloge * 1000) {
+      depuis = Date.now();
+      c = prochain();
+      if (c) dernierId = c.id;
+    }
+    if (c) charger(c);
+  }, 250);
+
+  if (infos) {
+    relire();
+    setInterval(relire, 120000);
+  }
+  if (apercu) {
+    window.addEventListener('message', function (e) {
+      if (e.origin !== location.origin || !e.data) return;
+      relire();
+      if (e.data.voir) demande = e.data.voir;
+    });
+  } else if (location.protocol !== 'file:') {
+    chercherVersion();
+    setInterval(chercherVersion, RESYNCHRO);
+  }
+
+  battre();
+  synchroniser();
+  setInterval(synchroniser, RESYNCHRO);
+  window.addEventListener('online', synchroniser);
+})();
+</script>
+</body>
+</html>

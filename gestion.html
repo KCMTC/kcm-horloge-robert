@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Écrans des clubs</title>
+<link rel="icon" href="images/symbole-blanc.png">
+<style>
+@font-face { font-family: Jakarta; font-weight: 800; src: url(polices/PlusJakartaSans-ExtraBold.ttf); }
+@font-face { font-family: Jakarta; font-weight: 600; src: url(polices/PlusJakartaSans-SemiBold.ttf); }
+:root { color-scheme: light; --vert: #7fcba9; --vert-pale: #e4f5ec; --trait: #d9dedb; --gris: #55605a; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #fff; color: #000; font: 600 16px/1.45 Jakarta, Arial, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3, .btn, .club { font-weight: 800; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #000; outline-offset: 2px; }
+.btn { color: #000; min-height: 44px; padding: 8px 18px; border: 2px solid #000; border-radius: 99px; background: #fff; }
+.btn:hover { background: var(--vert-pale); }
+.btn.plein { background: var(--vert); border-color: var(--vert); }
+.btn.plein:hover { background: #6bbd98; }
+.btn.danger { border-color: #b3261e; color: #b3261e; }
+.btn:disabled { opacity: .3; cursor: default; }
+.lien { background: none; border: 0; padding: 10px 0; text-decoration: underline; }
+.discret { color: var(--gris); font-size: 14px; }
+
+/* Connexion */
+#connexion { min-height: 100vh; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; padding: 24px; }
+#connexion form { width: 100%; max-width: 380px; }
+#connexion img { width: 210px; margin-bottom: 40px; display: block; }
+#connexion input { width: 100%; min-height: 52px; padding: 8px 16px; border: 0; border-radius: 10px; margin: 8px 0 16px; background: #fff; color: #000; }
+#connexion .btn { width: 100%; min-height: 52px; }
+#connexion .discret { color: #b9c4be; margin-top: 18px; }
+
+/* Page */
+header { background: #000; color: #fff; padding: 18px 4vw 0; }
+.haut { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.haut img { width: 150px; display: block; }
+#clubs { display: flex; gap: 6px; flex-wrap: wrap; }
+.club { border: 0; background: #262b29; color: #fff; padding: 13px 24px; border-radius: 12px 12px 0 0; font-size: 18px; }
+.club[aria-selected=true] { background: #fff; color: #000; }
+main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 40px; padding: 28px 4vw 60px; max-width: 1500px; margin: auto; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+
+#depot { width: 100%; padding: 26px; border: 3px dashed var(--vert); border-radius: 18px; background: var(--vert-pale); text-align: center; }
+#depot b { display: block; font-size: 21px; font-weight: 800; }
+#depot.survol { background: var(--vert); }
+.barre { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 30px 0 14px; }
+.barre h2 { font-size: 23px; }
+.choix { display: flex; border: 2px solid #000; border-radius: 99px; overflow: hidden; }
+.choix button { border: 0; background: #fff; padding: 9px 20px; min-height: 42px; }
+.choix button[aria-pressed=true] { background: #000; color: #fff; }
+
+.carte { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 18px 0; border-top: 1px solid var(--trait); }
+.vignette { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 10px; overflow: hidden; }
+.vignette img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vignette span { position: absolute; right: 6px; bottom: 6px; background: #000; color: #fff; font-size: 13px; padding: 1px 8px; border-radius: 6px; }
+.carte.dort .vignette img { opacity: .4; }
+.carte h3 { font-size: 19px; overflow-wrap: anywhere; }
+.carte .actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.etat { display: inline-block; font-size: 14px; padding: 2px 12px; border-radius: 99px; background: #e9eceb; margin-bottom: 6px; }
+.etat.ecran { background: var(--vert); }
+.etat.avenir { background: #fff; box-shadow: inset 0 0 0 2px var(--vert); }
+.ordre { display: flex; flex-direction: column; gap: 6px; }
+.ordre button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--trait); background: #fff; font-size: 18px; }
+.ordre button:disabled { opacity: .25; cursor: default; }
+@media (max-width: 600px) { .carte { grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; } }
+.vide { padding: 40px 0; border-top: 1px solid var(--trait); }
+
+/* Aperçu */
+aside { position: sticky; top: 20px; align-self: start; }
+aside h2 { font-size: 23px; margin-bottom: 12px; }
+aside iframe { width: 100%; aspect-ratio: 16/9; border: 8px solid #000; border-radius: 12px; background: #000; display: block; }
+aside section { border-top: 1px solid var(--trait); margin-top: 22px; padding-top: 18px; }
+#adresse { display: block; overflow-wrap: anywhere; margin: 6px 0 12px; }
+.compteur { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.compteur button { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #000; background: #fff; font-size: 22px; line-height: 1; }
+.compteur output { min-width: 125px; text-align: center; font-size: 19px; font-weight: 800; }
+.jauge { height: 10px; border-radius: 9px; background: #e9eceb; overflow: hidden; margin: 8px 0; }
+.jauge i { display: block; height: 100%; background: var(--vert); }
+
+/* Planning */
+#planning { overflow-x: auto; }
+#planning table { border-collapse: collapse; width: 100%; min-width: 760px; table-layout: fixed; }
+#planning th { font-size: 13px; padding: 4px 0; }
+#planning thead th.auj { background: #000; color: #fff; border-radius: 8px 8px 0 0; }
+#planning tbody th { text-align: left; padding: 6px 10px 6px 0; font-size: 15px; }
+#planning tbody th button { background: none; border: 0; padding: 8px 0; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+#planning td { padding: 7px 0; border-left: 1px solid #eef1ef; border-top: 1px solid var(--trait); }
+#planning td.lundi { border-left: 2px solid #aab3ae; }
+#planning td i { display: block; height: 30px; }
+#planning td.oui i { background: var(--vert); }
+#planning td.oui.pause i { background: repeating-linear-gradient(45deg, #cfd5d2 0 5px, #fff 5px 10px); }
+.semaines { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+
+/* Fenêtre de réglage */
+dialog { border: 0; border-radius: 20px; padding: 0; width: min(680px, 94vw); max-height: 92vh; color: #000; }
+dialog::backdrop { background: rgba(0, 0, 0, .7); }
+dialog form { padding: 26px 28px 0; }
+.entete { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: center; }
+@media (max-width: 560px) { .entete { grid-template-columns: minmax(0, 1fr); } }
+fieldset { border: 0; border-top: 1px solid var(--trait); padding: 18px 0 0; margin: 20px 0 0; }
+legend { float: left; width: 100%; font-weight: 800; font-size: 18px; margin-bottom: 10px; }
+legend + * { clear: both; }
+dialog input[type=text], dialog input[type=date], dialog input[type=time] { min-height: 46px; padding: 6px 12px; border: 2px solid #8a938e; border-radius: 10px; background: #fff; }
+dialog input[type=text] { width: 100%; }
+.pastilles { display: flex; flex-wrap: wrap; gap: 8px; }
+.pastilles input { position: absolute; opacity: 0; }
+.pastilles span { display: block; padding: 10px 18px; border: 2px solid #8a938e; border-radius: 99px; cursor: pointer; }
+.pastilles input:checked + span { background: var(--vert); border-color: var(--vert); }
+.pastilles input:focus-visible + span { outline: 3px solid #000; outline-offset: 2px; }
+.ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.resume { background: var(--vert-pale); border-radius: 12px; padding: 12px 16px; width: 100%; }
+.resume.erreur { background: #fbe4e2; }
+.pied { position: sticky; bottom: 0; background: #fff; display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 0 22px; margin-top: 6px; }
+.pied .btn.plein { margin-left: auto; }
+#message { white-space: pre-line; position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #000; color: #fff; padding: 14px 24px; border-radius: 14px; max-width: 90vw; z-index: 9; }
+#connexion #boite { width: 100%; max-width: 460px; }
+#connexion form { max-width: none; }
+#connexion h1 { font-size: 30px; margin: -12px 0 24px; }
+#connexion h2 { font-size: 22px; margin-bottom: 8px; }
+#connexion a { color: var(--vert); }
+#connexion li { margin-bottom: 8px; }
+#connexion .btn { border-color: var(--vert); }
+#connexion .discret { margin-top: 0; }
+#connexion .lien { margin-top: 14px; }
+#c-erreur { background: #fbe4e2; color: #000; border-radius: 10px; padding: 12px 16px; margin-top: 18px; }
+#envoi { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; background: var(--vert); padding: 12px 4vw; }
+#envoi-texte { margin-right: auto; font-size: 18px; }
+#envoi .btn { background: #000; border-color: #000; color: #fff; }
+.phrase { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-top: 10px; }
+.phrase input { min-height: 46px; padding: 6px 12px; border: 2px solid #8a938e; border-radius: 10px; width: 100%; }
+.phrase .b { font-weight: 800; }
+@media (max-width: 600px) { .phrase { grid-template-columns: minmax(0, 1fr) auto; } .phrase .a { grid-column: 1 / -1; } }
+#bloc-phrases .ligne { margin-top: 18px; }
+.sous-titre { margin-top: 28px; }
+#r-periodes.seule .lien { display: none; }
+</style>
+
+</head>
+<body>
+
+<div id="connexion">
+  <div id="boite">
+    <img src="images/logo-keepcool.png" alt="Keepcool Social Sports Club">
+    <h1 id="nom-site"></h1>
+    <form id="f-connexion" hidden>
+      <label for="mdp">Mot de passe</label>
+      <input id="mdp" type="password" autocomplete="current-password" required>
+      <button class="btn plein">Entrer</button>
+      <button type="button" class="lien discret" id="vers-installation">Mot de passe oublié ou clé expirée</button>
+    </form>
+    <form id="f-installation" hidden>
+      <h2>Installation</h2>
+      <p class="discret">À faire une seule fois. Ensuite, le mot de passe suffit, sur n’importe quel ordinateur.</p>
+      <ol>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Ecrans+KCM&amp;target_name=KCMTC&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener">Ouvre la création de clé sur GitHub</a>.</li>
+        <li>Dans « Repository access », choisis « Only select repositories », puis coche seulement : <b id="i-depots"></b>.</li>
+        <li>Dans « Permissions », vérifie que « Contents » est sur « Read and write ».</li>
+        <li>Clique sur « Generate token », copie la clé et colle-la ici.</li>
+      </ol>
+      <label for="i-cle">Clé GitHub</label>
+      <input id="i-cle" type="password" autocomplete="off" required>
+      <label for="i-mdp">Choisis un mot de passe (14 caractères au moins, une petite phrase est idéale)</label>
+      <input id="i-mdp" type="password" autocomplete="new-password" required>
+      <label for="i-mdp2">Encore une fois</label>
+      <input id="i-mdp2" type="password" autocomplete="new-password" required>
+      <button class="btn plein">Installer</button>
+      <button type="button" class="lien discret" id="i-retour">Retour</button>
+    </form>
+    <p id="c-erreur" role="alert" hidden></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="haut">
+      <img src="images/logo-keepcool.png" alt="Keepcool Social Sports Club">
+      <button class="lien" id="sortir">Se déconnecter</button>
+    </div>
+    <div id="clubs" role="tablist" aria-label="Clubs"></div>
+  </header>
+  <div id="envoi" hidden>
+    <span id="envoi-texte"></span>
+    <button class="lien" id="annuler-tout">Tout annuler</button>
+    <button class="btn" id="envoyer">Envoyer sur les TV</button>
+  </div>
+  <main>
+    <div>
+      <button id="depot"><b>Ajouter une image ou une vidéo</b>Clique ici ou fais glisser le fichier</button>
+      <input type="file" id="fichier" accept="image/*,video/*" multiple hidden>
+      <div class="barre">
+        <h2 id="titre"></h2>
+        <div class="choix">
+          <button id="v-liste" aria-pressed="true">Liste</button>
+          <button id="v-planning" aria-pressed="false">Planning</button>
+          <button id="v-phrases" aria-pressed="false">Phrases</button>
+        </div>
+      </div>
+      <div id="bloc-liste"></div>
+      <div id="bloc-planning" hidden>
+        <div class="semaines">
+          <button class="btn" id="avant">Avant</button>
+          <button class="btn" id="aujourdhui">Aujourd’hui</button>
+          <button class="btn" id="apres">Après</button>
+          <span id="periode"></span>
+        </div>
+        <div id="planning"></div>
+      </div>
+      <div id="bloc-phrases" hidden>
+        <p class="discret">Les petites phrases du panneau vert, affichées l’une après l’autre.</p>
+        <div id="phrases"></div>
+        <div class="ligne">
+          <button class="btn" id="phrase-ajouter">Ajouter une phrase</button>
+          <button class="btn" id="phrase-partout">Mettre les mêmes dans tous les clubs</button>
+        </div>
+        <h3 class="sous-titre">Temps d’affichage de chaque phrase</h3>
+        <div class="compteur" id="c-phrase"><button aria-label="Moins">−</button><output></output><button aria-label="Plus">+</button></div>
+      </div>
+    </div>
+    <aside>
+      <h2>Aperçu de la TV</h2>
+      <iframe id="apercu" title="Aperçu de l’écran TV"></iframe>
+      <section>
+        <h3>Temps d’horloge entre deux contenus</h3>
+        <div class="compteur" id="c-horloge"><button aria-label="Moins">−</button><output></output><button aria-label="Plus">+</button></div>
+      </section>
+      <section>
+        <h3>Adresse à mettre sur la TV</h3>
+        <span id="adresse"></span>
+        <button class="btn" id="ouvrir">Ouvrir en grand</button>
+      </section>
+      <section>
+        <h3>Espace utilisé</h3>
+        <div class="jauge"><i id="jauge"></i></div>
+        <span class="discret" id="espace"></span>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<dialog id="reglage">
+  <form method="dialog" id="f-reglage">
+    <div class="entete">
+      <div class="vignette"><img id="r-image" alt=""></div>
+      <div><label for="r-nom">Nom</label><input type="text" id="r-nom" maxlength="60"></div>
+    </div>
+    <fieldset id="choix-clubs">
+      <legend>Dans quels clubs ?</legend>
+      <div class="pastilles" id="r-clubs"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Combien de temps à l’écran ?</legend>
+      <div class="compteur" id="c-duree"><button type="button" aria-label="Moins">−</button><output></output><button type="button" aria-label="Plus">+</button></div>
+      <p id="r-video"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Quand ?</legend>
+      <div class="pastilles">
+        <label><input type="radio" name="quand" id="r-toujours"><span>Tout le temps</span></label>
+        <label><input type="radio" name="quand" id="r-dates"><span>À certaines dates</span></label>
+      </div>
+      <div id="l-dates">
+        <div id="r-periodes"></div>
+        <button type="button" class="lien" id="r-ajouter">Ajouter d’autres dates</button>
+      </div>
+      <div class="ligne"><label><input type="checkbox" id="r-precis"> Seulement certains jours ou certaines heures</label></div>
+      <div id="l-precis">
+        <div class="pastilles ligne" id="r-jours"></div>
+        <div class="ligne">
+          <label for="r-h1">De</label><input type="time" id="r-h1">
+          <label for="r-h2">à</label><input type="time" id="r-h2">
+          <span class="discret">Vide = toute la journée</span>
+        </div>
+      </div>
+    </fieldset>
+    <div class="pied">
+      <p class="resume" id="r-resume" aria-live="polite"></p>
+      <button type="button" class="btn danger" id="r-supprimer">Supprimer</button>
+      <button type="button" class="btn" id="r-annuler">Annuler</button>
+      <button class="btn plein" id="r-ok">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+<div id="message" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="regles.js"></script>
+<script src="github.js"></script>
+<script src="gestion.js"></script>
+</body>
+</html>
