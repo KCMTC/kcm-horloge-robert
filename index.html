@@ -238,10 +238,11 @@ body {
   /* ---------- Contenus du club : ?club=ducos, ou CONFIG.defaut sur le site d'un club ---------- */
 
   var club = (/[?&]club=([^&]*)/.exec(location.search) || [])[1] || CONFIG.defaut;
-  var dernierId = null;      // dernier contenu passé
+  var enCoursId = null;      // contenu à l'écran
+  var passage = '';          // dernier passage déjà montré
   var demande = null;        // « Voir » depuis la page de gestion
   var phase = 'horloge';     // horloge, chargement, media ou transition
-  var depuis = Date.now();   // début du passage de l'horloge
+  var depuis = Date.now();   // retour de l'horloge
   var finir = null;
   var TRANSITION = 1050;
 
@@ -256,30 +257,67 @@ body {
 
   if (infos) ecrire('lieu', infos.nom + ', Martinique');
 
-  // « no-cache » : le navigateur demande si le fichier a changé et ne le retélécharge que dans ce cas.
-  function lire(chemin, type, suite) {
+  // Adresse unique à chaque lecture : aucun cache (TV, MagicInfo, réseau) ne peut rendre une ancienne version.
+  function lire(chemin, type, suite, methode) {
     var x = new XMLHttpRequest();
-    x.open('GET', chemin, true);
+    x.open(methode || 'GET', chemin + (type === 'text' ? '?t=' + Date.now() : ''), true);
     x.responseType = type;
-    if (type === 'text') { x.timeout = 20000; x.setRequestHeader('Cache-Control', 'no-cache'); }
-    x.onload = function () { suite(x.status === 200 ? x.response : null); };
-    x.onerror = x.ontimeout = function () { suite(null); };
+    if (type === 'text') x.timeout = 20000;
+    x.onload = function () { suite(x.status === 200 ? x.response : null, x); };
+    x.onerror = x.ontimeout = function () { suite(null, x); };
     x.send();
   }
 
+  // Demande d'abord si le programme a changé (quelques octets), et ne le relit que dans ce cas.
+  var signature = null;
   function relire() {
     if (apercu) { ecran = apercu.ecranBrouillon(club); return; }
-    lire(base + 'ecran.json', 'text', function (t) {
-      try { if (t) ecran = JSON.parse(t); } catch (e) { return; }
-      rates = {};
-      telecharger();
-    });
+    lire(base + 'ecran.json', 'text', function (r, x) {
+      if (r === null) return;
+      var s = x.getResponseHeader('ETag') || x.getResponseHeader('Last-Modified');
+      if (s && s === signature) { rates = {}; telecharger(); return; }
+      lire(base + 'ecran.json', 'text', function (t) {
+        try { if (!t) return; ecran = JSON.parse(t); } catch (e) { return; }
+        signature = s;
+        rates = {};
+        // Le contenu à l'écran vient d'être retiré ou mis en pause : on revient à l'horloge.
+        if (phase === 'media' && finir && !ecran.contenus.some(function (c) {
+          return c.id === enCoursId && Regles.etat(c, Date.now() + decalage) === 'ecran';
+        })) finir();
+        telecharger();
+      });
+    }, 'HEAD');
   }
 
-  // Télécharge d'avance, un par un, ce qui est diffusé ou programmé, et oublie le reste.
+  /* Le programme se déduit de l'heure : horloge, contenu 1, horloge, contenu 2... en boucle.
+     Une page rechargée en cours de route reprend donc là où elle en était, et toutes les TV
+     d'un club montrent la même chose au même moment. */
+  function programme() {
+    var liste = ecran.contenus.filter(function (c) {
+      return Regles.etat(c, Date.now() + decalage) === 'ecran';
+    });
+    var marge = 2 * (TRANSITION + 250) / 1000 + 1;
+    var total = 0, t, i, d;
+    for (i = 0; i < liste.length; i++) total += ecran.horloge + liste[i].duree + marge;
+    if (!total) return null;
+    var s = (Date.now() + decalage) / 1000, tour = Math.floor(s / total);
+    t = s - tour * total;
+    for (i = 0; i < liste.length; i++) {
+      d = liste[i].duree + marge;
+      if (t < ecran.horloge + d) {
+        return { c: liste[i], liste: liste, rang: i, cle: tour + '/' + i + '/' + liste[i].id,
+          ecoule: t - ecran.horloge, reste: ecran.horloge + d - t };
+      }
+      t -= ecran.horloge + d;
+    }
+    return null;
+  }
+
+  // Télécharge d'avance, un par un, ce qui est diffusé ou programmé, en commençant par le contenu du moment.
   function telecharger() {
-    var utiles = {}, suivant = null;
-    ecran.contenus.forEach(function (c) {
+    var utiles = {}, suivant = null, p = programme();
+    var ordre = p ? p.liste.slice(p.rang).concat(p.liste.slice(0, p.rang), ecran.contenus) : ecran.contenus;
+    ordre.forEach(function (c) {
       var e = Regles.etat(c, Date.now() + decalage);
       if (e === 'pause' || e === 'termine') return;
       utiles[c.fichier] = 1;
@@ -300,30 +338,32 @@ body {
 
   function adresse(c) { return apercu ? apercu.adresseFichier(c) : fichiers[c.fichier]; }
 
-  function prochain() {
-    var liste = ecran.contenus.filter(function (c) {
-      return Regles.etat(c, Date.now() + decalage) === 'ecran' && adresse(c);
-    });
-    if (!liste.length) return null;
-    var dernier = ecran.contenus.filter(function (c) { return c.id === dernierId; })[0];
-    var rang = dernier ? dernier.rang : -Infinity;
-    return liste.filter(function (c) { return c.rang > rang; })[0] || liste[0];
-  }
-
   // Compare la page en ligne à celle lue au démarrage pour savoir s'il faut recharger.
   var pages = {};
+  var moi = document.scripts[document.scripts.length - 1].textContent; // programme de cette page
   function chercherVersion() {
     ['index.html', 'config.js', 'regles.js'].forEach(function (p) {
       lire(p, 'text', function (t) {
         if (!t) return;
         if (pages[p] && pages[p] !== t) recharger = true;
         pages[p] = pages[p] || t;
+        // La TV a démarré sur une ancienne copie gardée en mémoire.
+        if (p === 'index.html' && t.replace(/\r/g, '').indexOf(moi) < 0) recharger = true;
       });
     });
   }
 
+  // L'adresse unique évite de retomber sur l'ancienne copie ; au plus une fois par demi-heure.
+  function rechargerPage() {
+    recharger = false;
+    var avant = Number((/[?&]v=(\d+)/.exec(location.search) || [])[1] || 0);
+    if (Date.now() - avant < 1800000) return;
+    location.replace(location.pathname + '?' + (club ? 'club=' + club + '&' : '') + 'v=' + Date.now());
+  }
+
   // Charge le contenu avant la transition ; s'il est illisible, l'horloge reste en place.
-  function charger(c) {
+  function charger(c, ecoule, reste) {
+    var fin = Date.now() + reste * 1000;
     phase = 'chargement';
     var url = adresse(c);
     var el = document.createElement(c.type === 'video' ? 'video' : 'img');
@@ -332,7 +372,7 @@ body {
       if (fait) return;
       fait = true;
       clearTimeout(garde);
-      if (ok) montrer(c, el);
+      if (ok) montrer(c, el, ecoule, fin);
       else { phase = 'horloge'; depuis = Date.now(); }
     }
     var garde = setTimeout(function () { pret(false); }, 20000);
@@ -351,10 +391,13 @@ body {
   }
 
   // Le panneau vert recouvre l'écran, puis découvre le contenu ; et inversement au retour.
-  function montrer(c, el) {
+  function montrer(c, el, ecoule, fin) {
     var boite = $('media'), minuteur;
     var cote = c.hauteur > c.largeur ? window.innerWidth > window.innerHeight : window.innerHeight > window.innerWidth;
     phase = 'transition';
+    enCoursId = c.id;
+    // Page rechargée au milieu d'une vidéo : on la reprend au même endroit.
+    if (c.type === 'video' && ecoule > 3) { try { el.currentTime = ecoule - 1; } catch (e) {} }
     document.body.className = 'couvre';
     setTimeout(function () {
       boite.className = cote ? 'cote' : '';
@@ -369,8 +412,8 @@ body {
         var lecture = el.play();
         if (lecture && lecture['catch']) lecture['catch'](retour);
       }
-      // Pour une vidéo, simple garde-fou au cas où la lecture se bloque.
-      minuteur = setTimeout(retour, (c.type === 'video' ? (el.duration || 60) + 8 : c.duree + 1) * 1000);
+      // Une vidéo s'arrête d'elle-même à la fin ; ceci sert si la lecture se bloque.
+      minuteur = setTimeout(retour, Math.max(1000, fin - Date.now() - TRANSITION - 250));
       finir = retour;
     }, TRANSITION + 250);
 
@@ -397,22 +440,22 @@ body {
   setInterval(function () {
     if (phase === 'media' && demande && finir) { finir(); return; }
     if (phase !== 'horloge') return;
-    if (recharger && !apercu) { location.reload(); return; }
-    var c = null, ecoule = Date.now() - depuis;
-    if (demande && ecoule > 1200) {
-      c = ecran.contenus.filter(function (x) { return x.id === demande; })[0];
+    if (recharger && !apercu) { rechargerPage(); return; }
+    if (demande) {
+      if (Date.now() - depuis < 1200) return;
+      var voulu = ecran.contenus.filter(function (x) { return x.id === demande; })[0];
       demande = null;
-    } else if (ecoule < 0 || ecoule >= ecran.horloge * 1000) {
-      depuis = Date.now();
-      c = prochain();
-      if (c) dernierId = c.id;
+      if (voulu) { charger(voulu, 0, voulu.duree + 4); return; }
     }
-    if (c) charger(c);
+    var p = programme();
+    if (!p || p.ecoule < 0 || p.reste < 6 || p.cle === passage || !adresse(p.c)) return;
+    passage = p.cle;
+    charger(p.c, p.ecoule, p.reste);
   }, 250);
 
   if (infos) {
     relire();
-    setInterval(relire, 120000);
+    setInterval(relire, 60000);
   }
   if (apercu) {
     window.addEventListener('message', function (e) {

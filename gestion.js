@@ -128,7 +128,7 @@ async function suivreMiseEnLigne(attendus) {
     await new Promise(r => setTimeout(r, 8000));
     const ok = await Promise.all(attendus.map(([c, t]) => fetch(c.site + cheminEcran(c), { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(x => x === t).catch(() => false)));
     if (attendus.some(([c, t]) => brut[c.cle] !== t)) return; // un envoi plus récent a pris le relais
-    if (ok.every(Boolean)) { dire('C’est en ligne. Les TV affichent la nouvelle version d’ici 2 à 3 minutes.', 12000); return; }
+    if (ok.every(Boolean)) { dire('C’est en ligne. Les TV affichent la nouvelle version d’ici 1 à 2 minutes.', 12000); return; }
   }
   dire('C’est bien envoyé, mais GitHub met plus de temps que d’habitude à publier. Les TV suivront toutes seules.', 15000);
 }
